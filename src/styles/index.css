@@ -1,0 +1,32 @@
+/* Tailwind (theme + utilities, no preflight reset: base.css sets our own base)
+   plus the app's design system, split by area. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@import "./tokens.css" layer(base);
+@import "./base.css" layer(base);
+@import "./layout.css" layer(components);
+@import "./components.css" layer(components);
+@import "./pages.css" layer(components);
+@import "./auth.css" layer(components);
+
+/* Design tokens available as Tailwind utilities: bg-card, text-muted, border-line, text-primary ... */
+@theme inline {
+  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --color-page: var(--page);
+  --color-card: var(--card);
+  --color-card2: var(--card2);
+  --color-surface2: var(--surface2);
+  --color-line: var(--line);
+  --color-line2: var(--line2);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+}

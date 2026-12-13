@@ -1,0 +1,35 @@
+/* Design tokens: one neutral canvas, one indigo accent. Status colours always come with a word. */
+:root{
+  --page:#f4f5f8;--bg:#f4f5f8;--side:#ffffff;--card:#ffffff;--card2:#f6f7f9;--surface:#f6f7f9;--surface2:#eef0f4;
+  --glass:#ffffff;--glass2:#ffffff;--glass-line:#e5e7ec;--line:#e5e7ec;--line2:#d5d9e0;
+  --text:#11141b;--muted:#5f6675;--faint:#8b92a1;
+  --primary:#4f46e5;--primary-2:#7c6cf6;--primary-ink:#ffffff;--primary-soft:rgba(79,70,229,.09);--primary-line:rgba(79,70,229,.28);
+  --ok:#11825a;--ok-bg:rgba(17,130,90,.1);--warn:#a35f00;--warn-bg:rgba(214,140,20,.13);--bad:#c4372f;--bad-bg:rgba(196,55,47,.09);--bad-ink:#fff;
+  --info:#6a43c9;--info-bg:rgba(106,67,201,.1);--neu:#454b57;--neu-bg:rgba(17,20,27,.06);
+  --hl:rgba(17,130,90,.07);--hol:rgba(214,140,20,.1);
+  --shadow-sm:0 1px 2px rgba(16,24,40,.05);
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 4px 14px rgba(16,24,40,.05);
+  --shadow-lg:0 12px 40px rgba(16,24,40,.16);
+  --r:14px;--r-sm:10px;--ease:cubic-bezier(.2,.7,.2,1);
+  color-scheme:light}
+:root[data-theme="dark"]{
+  --page:#0b0d12;--bg:#0b0d12;--side:#0e1016;--card:#13161e;--card2:#191d27;--surface:#191d27;--surface2:#212634;
+  --glass:#13161e;--glass2:#191d27;--glass-line:#232836;--line:#232836;--line2:#30364a;
+  --text:#eceef4;--muted:#969cad;--faint:#6b7184;
+  --primary:#8d86ff;--primary-2:#b49cff;--primary-ink:#0f0c2e;--primary-soft:rgba(141,134,255,.13);--primary-line:rgba(141,134,255,.35);
+  --ok:#4fd19b;--ok-bg:rgba(79,209,155,.12);--warn:#f2b552;--warn-bg:rgba(242,181,82,.13);--bad:#ff7d74;--bad-bg:rgba(255,125,116,.12);--bad-ink:#2a0a08;
+  --info:#b9a2ff;--info-bg:rgba(185,162,255,.13);--neu:#c9cdd8;--neu-bg:rgba(255,255,255,.07);
+  --hl:rgba(79,209,155,.06);--hol:rgba(242,181,82,.08);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3);--shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);--shadow-lg:0 20px 60px rgba(0,0,0,.55);
+  color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --page:#0b0d12;--bg:#0b0d12;--side:#0e1016;--card:#13161e;--card2:#191d27;--surface:#191d27;--surface2:#212634;
+  --glass:#13161e;--glass2:#191d27;--glass-line:#232836;--line:#232836;--line2:#30364a;
+  --text:#eceef4;--muted:#969cad;--faint:#6b7184;
+  --primary:#8d86ff;--primary-2:#b49cff;--primary-ink:#0f0c2e;--primary-soft:rgba(141,134,255,.13);--primary-line:rgba(141,134,255,.35);
+  --ok:#4fd19b;--ok-bg:rgba(79,209,155,.12);--warn:#f2b552;--warn-bg:rgba(242,181,82,.13);--bad:#ff7d74;--bad-bg:rgba(255,125,116,.12);--bad-ink:#2a0a08;
+  --info:#b9a2ff;--info-bg:rgba(185,162,255,.13);--neu:#c9cdd8;--neu-bg:rgba(255,255,255,.07);
+  --hl:rgba(79,209,155,.06);--hol:rgba(242,181,82,.08);
+  --shadow-sm:0 1px 2px rgba(0,0,0,.3);--shadow:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25);--shadow-lg:0 20px 60px rgba(0,0,0,.55);
+  color-scheme:dark}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
