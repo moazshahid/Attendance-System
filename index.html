@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Multi-office attendance demo</title>
 <meta name="claude:search" content="Clickable demo of a multi-office staff attendance system with 100 sample employees in 5 offices. Check in and out with GPS or simulated location, approve corrections and overtime, view monthly timesheets, trend charts and reports, and switch between Owner, HR, Manager, Supervisor, Viewer and Employee roles. Dark glass interface with a mint accent, also available in light mode. Works on phone and laptop.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%234f46e5'/%3E%3Cstop offset='1' stop-color='%237c6cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M21 45V19h5l12 17V19h5v26h-5L26 28v17z' fill='%23fff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -201,7 +202,7 @@ p{margin:0}
 .plain{background:none;border:0;padding:0;cursor:pointer;border-radius:12px;flex:none}
 
 /* ---------- forms ---------- */
-input[type=text],input[type=search],input[type=time],input[type=date],input[type=number],select,textarea{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;width:100%;transition:border-color .15s,box-shadow .15s;box-shadow:var(--shadow-sm)}
+input[type=text],input[type=search],input[type=time],input[type=date],input[type=number],input[type=email],input[type=password],select,textarea{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 12px;width:100%;transition:border-color .15s,box-shadow .15s;box-shadow:var(--shadow-sm)}
 select{cursor:pointer}
 textarea{padding:10px 12px;min-height:90px;resize:vertical}
 input:hover,select:hover,textarea:hover{border-color:var(--line2)}
@@ -426,6 +427,56 @@ details.more[open]>summary::after{transform:rotate(-135deg)}
 .bcode{font-weight:700;letter-spacing:.08em}.bfoot{font-size:.7rem;color:#5f6675}
 .bcard .btn.ghost{color:#11141b;border-color:#d5d9e0;background:#fff}
 
+/* ---------- sign in / create account ---------- */
+.signed-out .demo,.signed-out .app,.signed-out .bottom{display:none!important}
+#auth:empty{display:none}
+.auth-loading{min-height:100vh;display:grid;place-items:center;color:var(--muted)}
+.auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr)}
+@media (min-width:960px){.auth{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
+.auth-brand{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:18px;padding:22px 20px;color:#e9e8ff;
+  background:radial-gradient(70% 60% at 0% 0%,rgba(124,108,246,.55),transparent 60%),radial-gradient(60% 60% at 100% 100%,rgba(79,70,229,.5),transparent 60%),#0f0c29}
+.auth-brand::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:36px 36px;mask-image:radial-gradient(80% 70% at 30% 30%,#000,transparent);-webkit-mask-image:radial-gradient(80% 70% at 30% 30%,#000,transparent);pointer-events:none}
+.auth-brand>*{position:relative;z-index:1}
+.ab-logo{display:flex;align-items:center;gap:10px;font-size:1.02rem}
+.ab-logo .logo{background:linear-gradient(135deg,#8d86ff,#c4b5ff);color:#120f33}
+.ab-copy h1{color:#fff;font-size:clamp(1.5rem,3.2vw,2.4rem);line-height:1.15;letter-spacing:-.03em;max-width:15ch}
+.ab-copy p{color:#c9c6f2;margin-top:12px;max-width:42ch}
+.ab-list{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-direction:column;gap:10px}
+.ab-list li{display:flex;align-items:center;gap:10px;color:#dedcff}
+.ab-list li::before{content:"✓";width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:700;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);flex:none}
+.ab-foot{font-size:.78rem;color:#a9a5d8;margin-top:auto}
+@media (max-width:959px){.ab-copy p,.ab-list,.ab-foot{display:none}.ab-copy h1{font-size:1.35rem;margin-top:6px;max-width:none}}
+@media (min-width:960px){.auth-brand{padding:40px 48px;position:sticky;top:0;height:100vh}.ab-copy{margin-top:auto}}
+.auth-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px 16px 40px;animation:rise .35s var(--ease)}
+.auth-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:18px}
+.auth-tabs{display:flex;width:100%}.auth-tabs .tab{flex:1;min-height:34px}
+.auth-form{display:flex;flex-direction:column;gap:14px}
+.auth-form h2{font-size:1.2rem}
+.auth-submit{min-height:44px;font-size:.95rem}
+.pwrow{position:relative;display:block}
+.pwrow input{padding-right:64px}
+.pwtoggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--primary);font-weight:600;font-size:.78rem;cursor:pointer;padding:6px 8px;border-radius:6px}
+.pwtoggle:hover{background:var(--primary-soft)}
+.testacc{width:100%;max-width:420px}
+.ta-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:10px}
+.ta-head code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8rem;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--text)}
+.linkbtn{border:0;background:none;color:var(--muted);font-size:.78rem;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:4px}
+.linkbtn:hover{color:var(--bad)}
+.ta-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:520px){.ta-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.ta{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;transition:border-color .15s,transform .15s var(--ease),box-shadow .15s}
+.ta:hover{border-color:var(--primary-line);transform:translateY(-1px);box-shadow:var(--shadow)}
+.ta-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
+.ta-t b{font-size:.86rem;font-weight:600}
+.ta-t small{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ta-t .ta-s{color:var(--faint);font-size:.7rem}
+.ta-go{color:var(--faint);transition:transform .15s,color .15s}
+.ta:hover .ta-go{color:var(--primary);transform:translateX(2px)}
+.demo-who{color:#9aa0b2}.demo-who b{color:#fff;font-weight:600}
+.demo .imp{border-color:rgba(255,210,122,.45)!important;color:#ffd27a!important}
+.acc-mail{color:var(--primary);margin-top:1px}
+.sb-mail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width:600px){
   .top .mbrand b{white-space:nowrap;font-size:.92rem}
@@ -451,10 +502,11 @@ details.more[open]>summary::after{transform:rotate(-135deg)}
 }
 </style>
 </head>
-<body>
+<body class="signed-out">
 <div class="demo" id="demo"></div>
 <div class="app"><nav class="side" id="side" aria-label="Main"></nav><div class="col"><header class="top" id="top"></header><main class="main" id="main" tabindex="-1"></main></div></div>
 <nav class="bottom" id="bottom" aria-label="Main"></nav>
+<div id="auth"><div class="auth-loading">Loading…</div></div>
 <div id="modal"></div><div id="toast" aria-live="polite" role="status"></div>
 <script>
 /* qrcode-generator (MIT) and jsQR (Apache-2.0), inlined so the demo works offline */
@@ -637,22 +689,6 @@ function buildEmployees(){
       EMPS.push(e);EMPMAP[id]=e;
     }
   });
-}
-function buildUsers(){
-  const at=(oi,i)=>EMPS[oi*20+i];
-  const mk=(id,role,emp,offices,extra)=>Object.assign({id,role,name:emp?emp.name:'',empId:emp?emp.id:null,offices,perms:Object.assign({},ROLE_DEF[role])},extra||{});
-  USERS=[
-    mk('u-owner','owner',at(0,0),OFFICES.map(o=>o.id),{name:'Owner'}),
-    mk('u-hr','hr',at(0,6),OFFICES.map(o=>o.id),{name:'HR Admin'}),
-    mk('u-mgr1','manager',at(1,0),['NS','WH'],{name:'Office Manager A'}),
-    mk('u-mgr2','manager',at(2,0),['SS'],{name:'Office Manager B'}),
-    mk('u-sup','supervisor',at(4,2),['WS'],{name:'Supervisor'}),
-    mk('u-gate','gatekeeper',null,['NS'],{name:'Gatekeeper',note:'Scans badges at the site gate'}),
-    mk('u-view','viewer',null,['SS'],{name:'Client project manager',note:'Viewer for an auditor or client'}),
-    mk('u-emp','employee',at(2,9),['SS'],{name:'Employee'})
-  ];
-  USERS.find(u=>u.id==='u-view').perms={loc:0,ot:1,exp:0,apr:0,scan:0};
-  PERSONA=new Set(USERS.filter(u=>u.empId).map(u=>u.empId));
 }
 function mkLoc(rr,o,pOut){const dist=Math.round(rr()<pOut?200+rr()*800:3+rr()*130),a=rr()*6.283;return{dist,src:'gps',lat:o.lat+Math.cos(a)*dist/111320,lng:o.lng+Math.sin(a)*dist/(111320*Math.cos(o.lat*Math.PI/180))};}
 function genDay(emp,date,today){
@@ -860,12 +896,20 @@ function closeModal(){$('#modal').innerHTML='';MK=null;}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
 
 /* ============ shell ============ */
-function render(){ensureView();renderDemo();renderTop();renderNav();renderMain();}
+function render(){
+  const me=ME();
+  if(!me){AUTH=null;renderAuth();return;}
+  document.body.classList.remove('signed-out');$('#auth').innerHTML='';
+  if(!USERS.some(u=>u.id===state.uid)||(state.uid!==me.id&&!canImpersonate(me)))state.uid=me.id;
+  ensureView();renderDemo();renderTop();renderNav();renderMain();
+}
 function renderDemo(){
   const where=u=>u.role==='manager'||u.role==='viewer'||u.role==='gatekeeper'?u.offices.map(o=>OFFMAP[o]?OFFMAP[o].name:o).join(' + '):(u.role==='supervisor'||u.role==='employee')&&u.empId?OFFMAP[EMPMAP[u.empId].officeId].name:'';
   const opts=USERS.map(u=>{const w=where(u),nmx=u.name===ROLE_LBL[u.role]?ROLE_LBL[u.role]:(u.name.startsWith(ROLE_LBL[u.role])?u.name:ROLE_LBL[u.role]+' – '+u.name);return `<option value="${u.id}" ${u.id===state.uid?'selected':''}>${esc(nmx)}${w?esc(' ('+w+')'):''}</option>`;}).join('');
   const times=[['live','Live clock'],['475','7:55 AM'],['605','10:05 AM'],['775','12:55 PM'],['1050','5:30 PM'],['1185','7:45 PM'],['1290','9:30 PM']].map(([v,l])=>`<option value="${v}" ${state.demoTime===v?'selected':''}>${l}</option>`).join('');
-  $('#demo').innerHTML=`<div class="demo-in"><span class="demo-tag">Demo</span><label><span>View as</span><select id="viewas" data-chg="viewas" aria-label="Demo control: view as">${opts}</select></label><label><span>Time</span><select data-chg="demotime" aria-label="Demo control: pretend time of day">${times}</select></label><span class="sp"></span><span class="tip">Sample data only · nothing is saved</span><button data-act="reset">Reset data</button></div>`;
+  const me=ME(),imp=state.uid!==me.id;
+  const viewAs=canImpersonate(me)?`<label><span>View as</span><select id="viewas" data-chg="viewas" aria-label="Preview the app as another user">${opts}</select></label>${imp?'<button class="imp" data-act="unimpersonate">← Back to my account</button>':''}`:`<span class="demo-who">Signed in as <b>${esc(me.email||me.name)}</b> · ${ROLE_LBL[me.role]}</span>`;
+  $('#demo').innerHTML=`<div class="demo-in"><span class="demo-tag">Demo</span>${viewAs}<label><span>Time</span><select data-chg="demotime" aria-label="Demo control: pretend time of day">${times}</select></label><span class="sp"></span><span class="tip">Accounts saved in this browser · attendance is sample data</span><button data-act="reset">Reset data</button></div>`;
 }
 function renderMain(){
   const v=state.view,m=$('#main');if(v!=='scan')stopCam();
@@ -1246,13 +1290,13 @@ function vAccess(){
   const me=U();if(!(me.role==='owner'||me.role==='hr'))return denied();
   const PERMS=[['loc','See location'],['ot','See overtime'],['exp','Export'],['apr','Approve'],['scan','Scan badges']];
   const lockedFor=(u,p)=>u.role==='owner'||u.role==='employee'||u.role==='gatekeeper'||(p==='apr'&&(u.role==='supervisor'||u.role==='viewer'))||(p==='scan'&&u.role==='viewer');
-  const cards=USERS.map(u=>`<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar">${initials(u.name)}</div><div><b>${esc(u.name)}</b>${u.id===me.id?' <span class="chip">You</span>':''}<div class="small muted">${u.empId?EMPMAP[u.empId].code+' · '+esc(EMPMAP[u.empId].title):esc(u.note||'No employee record')}</div></div></div><button class="btn alt sm" data-act="viewasuser" data-id="${u.id}">View as</button></div>
+  const cards=USERS.map(u=>`<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar">${initials(u.name)}</div><div><b>${esc(u.name)}</b>${u.id===AUTH?' <span class="chip">You</span>':''}<div class="small acc-mail">${u.email?esc(u.email):'No sign-in'}</div><div class="small muted">${u.empId?EMPMAP[u.empId].code+' · '+esc(EMPMAP[u.empId].title):esc(u.note||'No employee record')}</div></div></div><button class="btn alt sm" data-act="viewasuser" data-id="${u.id}">View as</button></div>
   <div class="fl"><label class="f">Role<select data-chg="urole" data-id="${u.id}" ${u.role==='owner'?'disabled':''}>${(u.role==='owner'?['owner']:['hr','manager','supervisor','gatekeeper','viewer','employee']).map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${ROLE_LBL[r]}</option>`).join('')}</select></label>
   <div class="f">Offices<div class="row" style="gap:6px">${u.role==='manager'||u.role==='viewer'||u.role==='gatekeeper'?OFFICES.map(o=>`<label class="oc ${u.offices.includes(o.id)?'on':''}"><input type="checkbox" data-chg="uoff" data-id="${u.id}" data-o="${o.id}" ${u.offices.includes(o.id)?'checked':''}> ${esc(o.name)}</label>`).join(''):`<span class="muted" style="padding:10px 0">${esc(userOffices(u))}</span>`}</div></div></div>
   <div class="grid g3" style="gap:4px">${PERMS.map(([p,l])=>{const lk=lockedFor(u,p);return `<label class="sw ${lk?'locked':''}"><input type="checkbox" role="switch" data-chg="uperm" data-id="${u.id}" data-p="${p}" ${u.perms[p]?'checked':''} ${lk?'disabled':''} aria-label="${l} for ${esc(u.name)}"><span class="t"></span><span>${l}</span></label>`;}).join('')}</div>
   ${u.role==='owner'?'<div class="small muted">The Owner always sees and can do everything.</div>':u.role==='employee'?'<div class="small muted">Employees see only their own records.</div>':u.role==='supervisor'?'<div class="small muted">Supervisors are view only. Approve is not available.</div>':u.role==='viewer'?'<div class="small muted">Viewers are read only. They see only the offices and items you switch on.</div>':u.role==='gatekeeper'?'<div class="small muted">Gatekeepers only scan badges at their site. They see no reports or records.</div>':''}
   ${u.role!=='owner'?`<div><button class="btn ghost sm" data-act="removeuser" data-id="${u.id}">Remove person</button></div>`:''}</div>`).join('');
-  return `<div class="head"><div><h1>Access</h1><div class="muted">Choose who sees what. Use “View as” at the top to check the result.</div></div><div class="row"><button class="btn alt" data-act="selfcheck">Run privacy and totals check</button><button class="btn" data-act="addperson">Add person</button></div></div><div class="grid g2">${cards}</div>`;
+  return `<div class="head"><div><h1>Access</h1><div class="muted">Choose who sees what. Changes are saved to this browser’s database right away. Use “View as” to check the result.</div></div><div class="row"><button class="btn alt" data-act="selfcheck">Run privacy and totals check</button><button class="btn" data-act="addperson">Add person</button></div></div><div class="grid g2">${cards}</div>`;
 }
 let AP=null;
 function addPersonModal(){
@@ -1262,6 +1306,7 @@ function addPersonModal(){
   modal(`<h2>Add person</h2>
   <label class="f">Role<select data-chg="aprole">${['hr','manager','supervisor','gatekeeper','viewer','employee'].map(r=>`<option value="${r}" ${p.role===r?'selected':''}>${ROLE_LBL[r]}</option>`).join('')}</select></label>
   ${needsEmp?`<label class="f">Employee<small>${p.role==='supervisor'?'Sees only this person\'s own team':'Sees only their own records'}</small><select data-chg="apemp"><option value="">Choose an employee</option>${empOpts}</select></label>`:`<label class="f">Full name<input type="text" id="ap-name" value="${esc(p.name)}" data-inp="apname" placeholder="Example: Sana Qureshi"></label>`}
+  <div class="fl"><label class="f">Sign-in email<input type="email" id="ap-email" value="${esc(p.email||'')}" data-inp="apemail" autocomplete="off" placeholder="name@company.com"></label><label class="f">Temporary password<small>Share it with them privately</small><input type="text" id="ap-pw" value="${esc(p.pw||'')}" data-inp="appw" autocomplete="off" spellcheck="false"></label></div>
   ${multi?`<div><div style="font-weight:600;margin-bottom:6px">Offices they can see</div><div class="row">${OFFICES.map(o=>`<label class="oc ${p.offices.includes(o.id)?'on':''}"><input type="checkbox" data-chg="apoff" data-o="${o.id}" ${p.offices.includes(o.id)?'checked':''}> ${esc(o.name)}</label>`).join('')}</div></div>`:''}
   <div><div style="font-weight:600;margin-bottom:6px">What they can do</div><div class="grid g2" style="gap:2px">${[['loc','See location'],['ot','See overtime'],['exp','Export'],['apr','Approve'],['scan','Scan badges']].map(([k,l])=>`<label class="sw ${lockedP(k)?'locked':''}"><input type="checkbox" role="switch" data-chg="apperm" data-p="${k}" ${p.perms[k]?'checked':''} ${lockedP(k)?'disabled':''}><span class="t"></span><span>${l}</span></label>`).join('')}</div></div>
   <div id="ap-err" class="note bad" style="display:none"></div><div class="row"><button class="btn" style="flex:1" data-act="apgo">Add person</button><button class="btn ghost" data-act="close">Cancel</button></div>`);
@@ -1569,7 +1614,7 @@ function renderNav(){
   $('#side').innerHTML=`<div class="sb-brand"><div class="logo" aria-hidden="true">N</div><div><b>NEC Attendance</b><small>5 offices · 100 employees</small></div></div>
   ${items.some(n=>n.v==='dashboard')?`<button class="sb-search" data-act="gsearch">${IC.search}<span>Search people</span><kbd>/</kbd></button>`:''}
   <div class="sb-label">Menu</div><div class="sb-nav">${mainNav.map(btn).join('')}</div>${admNav.length?`<div class="sb-label">Manage</div><div class="sb-nav">${admNav.map(btn).join('')}</div>`:''}${offHTML}
-  <div class="sb-foot"><div class="sb-me"><span class="av" style="${avStyle(u.empId||7)}">${initials(who)}</span><div><b>${esc(who)}</b><small>${u.name===ROLE_LBL[u.role]?'Demo user':ROLE_LBL[u.role]}</small></div></div><div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">Log out</button></div></div>`;
+  <div class="sb-foot">${(()=>{const me=ME()||u;return `<div class="sb-me"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small class="sb-mail">${esc(me.email||ROLE_LBL[me.role])}</small><small>${ROLE_LBL[me.role]}${state.uid!==me.id?' · viewing as '+esc(u.name):''}</small></div></div>`;})()}<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">Sign out</button></div></div>`;
   let b;
   if(items.length>5){const shown=items.slice(0,4),rest=items.slice(4);b=shown.map(btn).join('')+`<button data-act="more" ${rest.some(n=>n.v===cur)?'aria-current="page"':''}>${IC.more}<span>More</span></button>`;}
   else b=items.map(btn).join('');
@@ -1669,10 +1714,211 @@ const ACT6={
 const INP6={recentq:t=>{state.dash.rq=t.value;const b=$('#recentbody');if(b)b.innerHTML=recentHTML6(U());}};
 document.addEventListener('click',e=>{if(document.body.classList.contains('dr')&&!e.target.closest('#side,[data-act=drawer]'))document.body.classList.remove('dr');});
 document.addEventListener('keydown',e=>{if(e.key==='/'&&!/INPUT|TEXTAREA|SELECT/.test((document.activeElement||{}).tagName||'')&&$('#side .sb-search')){e.preventDefault();ACT6.gsearch();}});
+/* ============ Local database and sign-in ============
+   Accounts, roles, office access and permissions are kept in this browser's
+   localStorage, so they survive a reload and work on a static host (Vercel).
+   Passwords are never stored: only a salted PBKDF2-SHA256 hash.
+   This is a stand-in for a real backend. Anyone with access to this browser's
+   developer tools can edit the stored data, so it is not a security boundary. */
+const DB_KEY='nec-attendance-db',SESSION_KEY='nec-attendance-session',DB_VERSION=1;
+const TEST_PASSWORD='Test@1234';
+const USER_FIELDS=['id','email','role','name','empId','offices','perms','note','salt','hash','created','test'];
+const store={
+  get(k){try{return localStorage.getItem(k);}catch(e){return null;}},
+  set(k,v){try{localStorage.setItem(k,v);return true;}catch(e){return false;}},
+  del(k){try{localStorage.removeItem(k);}catch(e){}}
+};
+let DBX=null,AUTH=null,DB_LAST='';
+const ME=()=>AUTH?USERS.find(u=>u.id===AUTH)||null:null;
+const canImpersonate=u=>!!u&&(u.role==='owner'||u.role==='hr');
+const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const normEmail=s=>String(s||'').trim().toLowerCase();
+const emailTaken=(email,exceptId)=>USERS.some(u=>u.email&&u.email===email&&u.id!==exceptId);
+
+/* ---- password hashing ---- */
+const hex=buf=>[...new Uint8Array(buf)].map(x=>x.toString(16).padStart(2,'0')).join('');
+function newSalt(){const a=new Uint8Array(16);try{crypto.getRandomValues(a);}catch(e){for(let i=0;i<16;i++)a[i]=Math.random()*256|0;}return hex(a);}
+const hasSubtle=()=>!!(window.crypto&&crypto.subtle&&window.isSecureContext!==false);
+async function hashPw(pw,salt,algo){
+  algo=algo||(hasSubtle()?'pbkdf2':'fnv');
+  if(algo==='pbkdf2'){
+    const enc=new TextEncoder(),key=await crypto.subtle.importKey('raw',enc.encode(pw),'PBKDF2',false,['deriveBits']);
+    return 'pbkdf2$'+hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:enc.encode(salt),iterations:100000,hash:'SHA-256'},key,256));
+  }
+  /* Fallback only for pages opened without a secure context, where Web Crypto is unavailable. */
+  let h='';for(let i=0;i<4;i++)h+=hstr(i+'|'+salt+'|'+pw+'|'+h).toString(16).padStart(8,'0');
+  return 'fnv$'+h;
+}
+async function checkPw(u,pw){
+  if(!u||!u.hash||!u.salt)return false;
+  const algo=u.hash.split('$')[0];
+  if(algo==='pbkdf2'&&!hasSubtle())return false;
+  return (await hashPw(pw,u.salt,algo))===u.hash;
+}
+function pwProblem(pw){
+  if(pw.length<8)return 'Use at least 8 characters for the password.';
+  if(!/[A-Za-z]/.test(pw)||!/\d/.test(pw))return 'Use at least one letter and one number in the password.';
+  return '';
+}
+
+/* ---- test accounts: one for each role in the app ---- */
+function seedAccounts(){
+  const at=(oi,i)=>EMPS[oi*20+i].id,all=OFFICES.map(o=>o.id);
+  const mk=(id,email,role,empId,offices,name,extra)=>Object.assign({id,email,role,name,empId,offices,perms:Object.assign({},ROLE_DEF[role]),test:true},extra||{});
+  return [
+    mk('u-owner','owner@nec.test','owner',at(0,0),all,'Owner'),
+    mk('u-hr','hr@nec.test','hr',at(0,6),all,'HR Admin'),
+    mk('u-mgr1','manager.a@nec.test','manager',at(1,0),['NS','WH'],'Office Manager A'),
+    mk('u-mgr2','manager.b@nec.test','manager',at(2,0),['SS'],'Office Manager B'),
+    mk('u-sup','supervisor@nec.test','supervisor',at(4,2),['WS'],'Supervisor'),
+    mk('u-gate','gatekeeper@nec.test','gatekeeper',null,['NS'],'Gatekeeper',{note:'Scans badges at the site gate'}),
+    mk('u-view','viewer@nec.test','viewer',null,['SS'],'Client project manager',{note:'Viewer for an auditor or client',perms:{loc:0,ot:1,exp:0,apr:0,scan:0}}),
+    mk('u-emp','employee@nec.test','employee',at(2,9),['SS'],'Employee')
+  ];
+}
+
+/* ---- open, save, reset ---- */
+const pickUser=u=>{const o={};for(const k of USER_FIELDS)if(u[k]!==undefined)o[k]=u[k];return o;};
+async function dbOpen(){
+  let d=null;try{d=JSON.parse(store.get(DB_KEY)||'null');}catch(e){d=null;}
+  if(!d||d.version!==DB_VERSION||!Array.isArray(d.users)||!d.users.length){
+    d={version:DB_VERSION,created:new Date().toISOString(),users:[]};
+    for(const u of seedAccounts()){u.salt=newSalt();u.hash=await hashPw(TEST_PASSWORD,u.salt);u.created=TODAY;d.users.push(u);}
+  }
+  DBX=d;DB_LAST='';
+  store.set(DB_KEY,JSON.stringify(DBX));DB_LAST=JSON.stringify(DBX.users);
+  const s=store.get(SESSION_KEY);
+  AUTH=s&&DBX.users.some(u=>u.id===s)?s:null;
+  if(!AUTH)store.del(SESSION_KEY);
+}
+/* Called after every action. Writes only when an account, role or permission changed. */
+function dbSync(){
+  if(!DBX||!USERS)return;
+  const users=USERS.map(pickUser),s=JSON.stringify(users);
+  if(s===DB_LAST)return;
+  DBX.users=users;DB_LAST=s;
+  if(!store.set(DB_KEY,JSON.stringify(DBX)))toast('Could not save to this browser. Changes will be lost on reload.',{bad:true});
+}
+function buildUsers(){
+  USERS=clone(DBX.users);
+  PERSONA=new Set(USERS.filter(u=>u.empId).map(u=>u.empId));
+}
+
+/* ---- session ---- */
+function signIn(id,msg){
+  AUTH=id;store.set(SESSION_KEY,id);
+  const u=ME();state.uid=id;state.view=homeFor(u);state.param=null;
+  AS.err='';closeModal();render();window.scrollTo(0,0);
+  toast(msg||`Signed in as ${u.name} (${ROLE_LBL[u.role]}).`);
+}
+function signOut(msg){
+  AUTH=null;store.del(SESSION_KEY);stopCam();closeModal();
+  document.body.classList.remove('dr');
+  AS.mode='signin';AS.err='';render();window.scrollTo(0,0);
+  if(msg)toast(msg);
+}
+
+/* ---- sign in / create account screen ---- */
+const AS={mode:'signin',err:'',busy:false,email:''};
+const ROLE_BLURB={owner:'Everything, every office',hr:'All offices, rules and access',manager:'Their offices, approvals, reports',supervisor:'Their own team, view only',gatekeeper:'Badge scanner at one site',viewer:'Read-only, granted offices',employee:'Own day, sheet and requests'};
+function scopeLabel(u){
+  if(u.role==='owner'||u.role==='hr')return 'All offices';
+  if((u.role==='supervisor'||u.role==='employee')&&u.empId&&EMPMAP[u.empId])return OFFMAP[EMPMAP[u.empId].officeId].name;
+  return u.offices.map(o=>OFFMAP[o]?OFFMAP[o].name:o).join(' + ');
+}
+function authFormHTML(){
+  const err=`<div id="au-err" class="note bad" ${AS.err?'':'hidden'}>${esc(AS.err)}</div>`;
+  const pw=(id,label,ac,hint)=>`<label class="f">${label}${hint?`<small>${hint}</small>`:''}<span class="pwrow"><input type="password" id="${id}" autocomplete="${ac}" required><button type="button" class="pwtoggle" data-act="pwtoggle" data-for="${id}" aria-label="Show password">Show</button></span></label>`;
+  if(AS.mode==='register')return `<form class="auth-form" data-form="register" novalidate>
+    <div><h2>Create your account</h2><p class="muted small" style="margin-top:4px">For employees. Use the number printed on your badge.</p></div>
+    <label class="f">Employee number<input type="text" id="au-code" inputmode="numeric" placeholder="Example: NEC-0042 or 42" autocomplete="off" required></label>
+    <label class="f">Work email<input type="email" id="au-email" autocomplete="email" placeholder="you@company.com" value="${esc(AS.email)}" required></label>
+    ${pw('au-pw','Password','new-password','At least 8 characters, with a letter and a number')}
+    ${pw('au-pw2','Confirm password','new-password')}
+    ${err}
+    <button class="btn auth-submit" type="submit" ${AS.busy?'disabled':''}>${AS.busy?'Creating account…':'Create account'}</button>
+    <div class="note" style="font-size:.8rem">New accounts start with the <b>Employee</b> role. The Owner or HR Admin can change your role and office access on the Access page.</div>
+  </form>`;
+  return `<form class="auth-form" data-form="signin" novalidate>
+    <div><h2>Welcome back</h2><p class="muted small" style="margin-top:4px">Sign in to see your attendance dashboard.</p></div>
+    <label class="f">Email<input type="email" id="au-email" autocomplete="username" placeholder="you@company.com" value="${esc(AS.email)}" required></label>
+    ${pw('au-pw','Password','current-password')}
+    ${err}
+    <button class="btn auth-submit" type="submit" ${AS.busy?'disabled':''}>${AS.busy?'Signing in…':'Sign in'}</button>
+  </form>`;
+}
+function renderAuth(){
+  document.body.classList.add('signed-out');
+  for(const id of ['demo','side','top','main','bottom'])$('#'+id).innerHTML='';
+  const tests=USERS.filter(u=>u.test&&u.email);
+  const testHTML=AS.mode==='signin'&&tests.length?`<div class="testacc">
+    <div class="ta-head"><div><b>Test accounts</b><div class="small muted">Password for all: <code>${TEST_PASSWORD}</code></div></div><button class="linkbtn" data-act="resetdb">Reset accounts</button></div>
+    <div class="ta-list">${tests.map(u=>`<button class="ta" data-act="quicklogin" data-id="${u.id}" title="Sign in as ${esc(u.email)}"><span class="av" style="${avStyle(u.empId||u.id.length*13)}" aria-hidden="true">${initials(u.name)}</span><span class="ta-t"><b>${ROLE_LBL[u.role]}</b><small>${esc(u.email)}</small><small class="ta-s">${esc(scopeLabel(u))} · ${esc(ROLE_BLURB[u.role]||'')}</small></span><span class="ta-go" aria-hidden="true">→</span></button>`).join('')}</div></div>`:'';
+  $('#auth').innerHTML=`<div class="auth">
+   <aside class="auth-brand">
+    <div class="ab-logo"><div class="logo" aria-hidden="true">N</div><b>NEC Attendance</b></div>
+    <div class="ab-copy"><h1>Attendance for every office, in one place.</h1><p>Check in with GPS or a badge scan, approve corrections and overtime, and sign off monthly sheets.</p>
+    <ul class="ab-list"><li>Each role sees only what it should</li><li>Timesheets calculated from the records</li><li>Works on phone and laptop</li></ul></div>
+    <div class="ab-foot">Accounts are stored in this browser only. Attendance figures are sample data.</div>
+   </aside>
+   <main class="auth-main">
+    <div class="auth-card">
+     <div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button class="tab" aria-pressed="${AS.mode==='signin'}" data-act="authmode" data-v="signin">Sign in</button><button class="tab" aria-pressed="${AS.mode==='register'}" data-act="authmode" data-v="register">Create account</button></div>
+     ${authFormHTML()}
+    </div>
+    ${testHTML}
+   </main></div>`;
+  const f=$('#au-email');if(f&&!('ontouchstart' in window))setTimeout(()=>f.focus(),30);
+}
+function authFail(msg){AS.err=msg;const e=$('#au-err');if(e){e.textContent=msg;e.hidden=false;}}
+function authBusy(on,label){AS.busy=on;const b=$('.auth-submit');if(b){b.disabled=on;if(label)b.textContent=label;}}
+async function doSignIn(){
+  const email=normEmail($('#au-email').value),pw=$('#au-pw').value;AS.email=email;
+  if(!EMAIL_RE.test(email))return authFail('Enter a valid email address.');
+  if(!pw)return authFail('Enter your password.');
+  authBusy(true,'Signing in…');
+  const u=USERS.find(x=>x.email===email),ok=await checkPw(u,pw);
+  authBusy(false,'Sign in');
+  if(!ok)return authFail(u&&u.hash.startsWith('pbkdf2$')&&!hasSubtle()?'This page must be opened over https to check passwords.':'Email or password is incorrect.');
+  signIn(u.id);
+}
+async function doRegister(){
+  const raw=$('#au-code').value,email=normEmail($('#au-email').value),pw=$('#au-pw').value,pw2=$('#au-pw2').value;AS.email=email;
+  const n=parseInt(String(raw).replace(/\D/g,''),10),emp=isNaN(n)?null:EMPS.find(e=>e.code==='NEC-'+String(n).padStart(4,'0'));
+  if(!emp)return authFail('That employee number was not found. Check your badge, for example NEC-0042.');
+  if(USERS.some(u=>u.empId===emp.id))return authFail(`${emp.code} already has an account. Sign in instead, or ask HR to reset it.`);
+  if(!EMAIL_RE.test(email))return authFail('Enter a valid email address.');
+  if(emailTaken(email))return authFail('An account with this email already exists.');
+  const pp=pwProblem(pw);if(pp)return authFail(pp);
+  if(pw!==pw2)return authFail('The two passwords do not match.');
+  authBusy(true,'Creating account…');
+  const salt=newSalt(),hash=await hashPw(pw,salt);
+  authBusy(false);
+  const u={id:'u-'+Date.now().toString(36),email,role:'employee',name:emp.name,empId:emp.id,offices:[emp.officeId],perms:Object.assign({},ROLE_DEF.employee),salt,hash,created:TODAY};
+  USERS.push(u);PERSONA.add(emp.id);
+  const k=emp.id+'|'+TODAY,r=REC.get(k);if(r&&r.type!=='work')REC.delete(k);
+  bump();dbSync();AS.email='';
+  signIn(u.id,`Account created. Welcome, ${emp.name}.`);
+}
+document.addEventListener('submit',e=>{
+  const f=e.target.dataset&&e.target.dataset.form;if(!f)return;e.preventDefault();
+  if(AS.busy)return;
+  (f==='register'?doRegister():doSignIn()).catch(()=>{authBusy(false);authFail('Something went wrong. Please try again.');});
+});
+const ACT_AUTH={
+  authmode:t=>{AS.mode=t.dataset.v;AS.err='';AS.email='';renderAuth();},
+  pwtoggle:t=>{const i=$('#'+t.dataset.for);if(!i)return;const show=i.type==='password';i.type=show?'text':'password';t.textContent=show?'Hide':'Show';t.setAttribute('aria-label',show?'Hide password':'Show password');},
+  quicklogin:async t=>{const u=USERS.find(x=>x.id===t.dataset.id);if(!u||AS.busy)return;AS.busy=true;const ok=await checkPw(u,TEST_PASSWORD);AS.busy=false;if(ok)signIn(u.id);else{AS.email=u.email;renderAuth();authFail('This test account\'s password was changed. Use Reset accounts to restore it.');}},
+  resetdb:()=>confirmModal('Delete every account in this browser, including ones you created, and restore the 8 test accounts?','Reset accounts','resetdbgo','',true),
+  resetdbgo:async()=>{closeModal();store.del(DB_KEY);store.del(SESSION_KEY);await dbOpen();init();AS.email='';AS.err='';render();toast('Accounts reset. The 8 test accounts are back.');},
+  unimpersonate:()=>{const me=ME();if(!me)return;state.uid=me.id;state.view=homeFor(me);state.param=null;closeModal();render();window.scrollTo(0,0);toast('Back to your own account.');},
+  logout:()=>signOut('You are signed out.')
+};
+
 /* ============ actions ============ */
 function confirmModal(text,label,act,id,bad){modal(`<h2>Are you sure?</h2><p style="margin:0">${text}</p><div class="row"><button class="btn ${bad?'bad':''}" style="flex:1" data-act="${act}" data-id="${id||''}">${label}</button><button class="btn ghost" data-act="close">Cancel</button></div>`);}
 function homeFor(u){return u.role==='employee'?'myday':u.role==='gatekeeper'?'scan':'dashboard';}
-function switchTo(id,quiet){const u=USERS.find(x=>x.id===id);if(!u)return;state.uid=id;state.view=homeFor(u);state.param=null;closeModal();render();window.scrollTo(0,0);if(!quiet)toast(u.name===ROLE_LBL[u.role]?`Now viewing as ${u.name}.`:`Now viewing as ${u.name} (${ROLE_LBL[u.role]}).`);}
+function switchTo(id,quiet){const u=USERS.find(x=>x.id===id),me=ME();if(!u||!me)return;if(id!==me.id&&!canImpersonate(me)){toast('Only the Owner or HR Admin can view as someone else.',{bad:true});render();return;}state.uid=id;state.view=homeFor(u);state.param=null;closeModal();render();window.scrollTo(0,0);if(!quiet)toast(u.name===ROLE_LBL[u.role]?`Now viewing as ${u.name}.`:`Now viewing as ${u.name} (${ROLE_LBL[u.role]}).`);}
 const ACT={
   nav:t=>{closeModal();go(t.dataset.v);},
   theme:()=>{const el=document.documentElement,cur=el.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');el.dataset.theme=cur==='dark'?'light':'dark';},
@@ -1724,25 +1970,30 @@ const ACT={
     syncOt();closeModal();render();toast(`${n} saved. Totals recalculated.`);},
   viewasuser:t=>switchTo(t.dataset.id),
   removeuser:t=>{const u=USERS.find(x=>x.id===t.dataset.id);confirmModal(`Remove <b>${esc(u.name)}</b> from the system? They will no longer be able to sign in.`,'Remove person','removeusergo',u.id,true);},
-  removeusergo:t=>{USERS=USERS.filter(u=>u.id!==t.dataset.id);if(state.uid===t.dataset.id)state.uid='u-owner';closeModal();state.view=homeFor(U());render();toast('Person removed.');},
-  addperson:()=>{AP={role:'manager',emp:'',name:'',offices:[],perms:Object.assign({},ROLE_DEF.manager)};addPersonModal();},
-  apgo:()=>{
+  removeusergo:t=>{USERS=USERS.filter(u=>u.id!==t.dataset.id);if(t.dataset.id===AUTH){dbSync();signOut('Your account was removed.');return;}if(state.uid===t.dataset.id)state.uid=AUTH;closeModal();state.view=homeFor(U());render();toast('Person removed.');},
+  addperson:()=>{AP={role:'manager',emp:'',name:'',email:'',pw:'',offices:[],perms:Object.assign({},ROLE_DEF.manager)};addPersonModal();},
+  apgo:async()=>{
     const p=AP,needsEmp=p.role==='employee'||p.role==='supervisor',er=$('#ap-err'),fail=m=>{er.style.display='block';er.textContent=m;};
     if(needsEmp&&!p.emp)return fail('Choose which employee this login belongs to.');
     if(!needsEmp&&p.name.trim().length<2)return fail('Enter the person\'s name.');
     if((p.role==='manager'||p.role==='viewer'||p.role==='gatekeeper')&&!p.offices.length)return fail('Choose at least one office.');
     const e=needsEmp?EMPMAP[+p.emp]:null;
     if(e&&USERS.some(u=>u.empId===e.id))return fail(e.name+' already has a login.');
-    const u={id:'u-'+Date.now().toString(36),role:p.role,name:e?e.name:p.name.trim(),empId:e?e.id:null,offices:p.role==='hr'?OFFICES.map(o=>o.id):e?[e.officeId]:p.offices.slice(),perms:Object.assign({},p.perms)};
+    const email=normEmail(p.email);
+    if(!EMAIL_RE.test(email))return fail('Enter a valid email so they can sign in.');
+    if(emailTaken(email))return fail('Another account already uses this email.');
+    const pp=pwProblem(p.pw||'');if(pp)return fail(pp.replace('the password','the temporary password'));
+    const salt=newSalt(),hash=await hashPw(p.pw,salt);
+    const u={id:'u-'+Date.now().toString(36),email,role:p.role,name:e?e.name:p.name.trim(),empId:e?e.id:null,offices:p.role==='hr'?OFFICES.map(o=>o.id):e?[e.officeId]:p.offices.slice(),perms:Object.assign({},p.perms),salt,hash,created:TODAY};
     if(p.role==='employee')u.perms=Object.assign({},ROLE_DEF.employee);
     if(e){PERSONA.add(e.id);const k=e.id+'|'+TODAY,r=REC.get(k);if(r&&r.type!=='work'){REC.delete(k);}}
-    USERS.push(u);closeModal();render();toast(`${u.name} added as ${ROLE_LBL[u.role]}.`,{action:{label:'View as',fn:()=>switchTo(u.id)}});},
+    USERS.push(u);dbSync();closeModal();render();toast(`${u.name} added as ${ROLE_LBL[u.role]}. They sign in with ${email}.`,{action:{label:'View as',fn:()=>switchTo(u.id)}});},
   selfcheck:()=>{const rs=selfCheck(),ok=rs.every(r=>r.ok);modal(`<h2>Privacy and totals check</h2><div class="note ${ok?'ok':'bad'}">${ok?'All checks passed.':'Some checks failed.'}</div><div class="list">${rs.map(r=>`<div class="item" style="cursor:default"><span class="badge ${r.ok?'ok':'bad'}"><i>${r.ok?'✓':'✕'}</i>${r.ok?'Pass':'Fail'}</span><div class="grow">${esc(r.name)}<div class="small muted">${esc(r.detail)}</div></div></div>`).join('')}</div><button class="btn" data-act="close">Close</button>`);}
 };
-Object.assign(ACT,ACT5,ACT6);
+Object.assign(ACT,ACT5,ACT6,ACT_AUTH);
 document.addEventListener('click',e=>{
   if(e.target.classList&&e.target.classList.contains('ov')){closeModal();return;}
-  const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f)f(t,e);
+  const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){f(t,e);dbSync();}
 });
 const CHG={
   viewas:t=>switchTo(t.value),
@@ -1767,8 +2018,8 @@ const CHG={
   apperm:t=>{AP.perms[t.dataset.p]=t.checked;}
 };
 Object.assign(CHG,CHG5);
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset.set)setField(t);const a=t.dataset.chg;if(a&&CHG[a])CHG[a](t,e);});
-const INP={dashq:t=>{state.dash.q=t.value;state.dash.shown=25;renderEmpList();},apname:t=>{AP.name=t.value;}};
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset.set)setField(t);const a=t.dataset.chg;if(a&&CHG[a]){CHG[a](t,e);dbSync();}});
+const INP={dashq:t=>{state.dash.q=t.value;state.dash.shown=25;renderEmpList();},apname:t=>{AP.name=t.value;},apemail:t=>{AP.email=t.value;},appw:t=>{AP.pw=t.value;}};
 Object.assign(INP,INP5,INP6);
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.set&&t.type!=='checkbox')setField(t);const a=t.dataset.inp;if(a&&INP[a])INP[a](t);});
 
@@ -1777,6 +2028,11 @@ setInterval(()=>{const c=$('#clock');if(!c)return;c.textContent=fmtClock();const
 
 /* start */
 if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark';
-init();
-render();
+(async()=>{
+  buildOffices();buildEmployees();
+  await dbOpen();
+  init();
+  if(AUTH){state.uid=AUTH;state.view=homeFor(ME());}
+  render();
+})();
 </script></body></html>
