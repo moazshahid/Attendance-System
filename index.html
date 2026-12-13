@@ -431,47 +431,49 @@ details.more[open]>summary::after{transform:rotate(-135deg)}
 .signed-out .demo,.signed-out .app,.signed-out .bottom{display:none!important}
 #auth:empty{display:none}
 .auth-loading{min-height:100vh;display:grid;place-items:center;color:var(--muted)}
-.auth{min-height:100vh;display:grid;grid-template-columns:minmax(0,1fr)}
-@media (min-width:960px){.auth{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}}
-.auth-brand{position:relative;overflow:hidden;display:flex;flex-direction:column;gap:18px;padding:22px 20px;color:#e9e8ff;
-  background:radial-gradient(70% 60% at 0% 0%,rgba(124,108,246,.55),transparent 60%),radial-gradient(60% 60% at 100% 100%,rgba(79,70,229,.5),transparent 60%),#0f0c29}
-.auth-brand::after{content:"";position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.05) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.05) 1px,transparent 1px);background-size:36px 36px;mask-image:radial-gradient(80% 70% at 30% 30%,#000,transparent);-webkit-mask-image:radial-gradient(80% 70% at 30% 30%,#000,transparent);pointer-events:none}
-.auth-brand>*{position:relative;z-index:1}
-.ab-logo{display:flex;align-items:center;gap:10px;font-size:1.02rem}
-.ab-logo .logo{background:linear-gradient(135deg,#8d86ff,#c4b5ff);color:#120f33}
-.ab-copy h1{color:#fff;font-size:clamp(1.5rem,3.2vw,2.4rem);line-height:1.15;letter-spacing:-.03em;max-width:15ch}
-.ab-copy p{color:#c9c6f2;margin-top:12px;max-width:42ch}
-.ab-list{list-style:none;padding:0;margin:22px 0 0;display:flex;flex-direction:column;gap:10px}
-.ab-list li{display:flex;align-items:center;gap:10px;color:#dedcff}
-.ab-list li::before{content:"✓";width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:.72rem;font-weight:700;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.2);flex:none}
-.ab-foot{font-size:.78rem;color:#a9a5d8;margin-top:auto}
-@media (max-width:959px){.ab-copy p,.ab-list,.ab-foot{display:none}.ab-copy h1{font-size:1.35rem;margin-top:6px;max-width:none}}
-@media (min-width:960px){.auth-brand{padding:40px 48px;position:sticky;top:0;height:100vh}.ab-copy{margin-top:auto}}
-.auth-main{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px 16px 40px;animation:rise .35s var(--ease)}
-.auth-card{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:18px}
-.auth-tabs{display:flex;width:100%}.auth-tabs .tab{flex:1;min-height:34px}
-.auth-form{display:flex;flex-direction:column;gap:14px}
-.auth-form h2{font-size:1.2rem}
-.auth-submit{min-height:44px;font-size:.95rem}
+.auth{min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:64px 16px 24px}
+.auth-top{display:flex;align-items:center;gap:10px;font-weight:600;font-size:1.02rem;letter-spacing:-.01em;margin-bottom:28px}
+.auth-mark{width:28px;height:28px;border-radius:7px;background:var(--text);color:var(--page);display:grid;place-items:center;font-size:.85rem;font-weight:700}
+.auth-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:32px;box-shadow:0 1px 3px rgba(16,24,40,.06)}
+.auth-form{display:flex;flex-direction:column;gap:18px}
+.auth-form h1{font-size:1.3rem;font-weight:600;letter-spacing:-.02em;color:var(--text);background:none;-webkit-text-fill-color:currentColor}
+.auth-sub{color:var(--muted);font-size:.86rem;margin-top:6px}
+.auth-form .f{gap:6px}
+.auth-form .f>label{font-weight:500;font-size:.84rem}
+.f-hint{color:var(--muted);font-size:.78rem;font-weight:400}
+.f-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.f-row .linkbtn{font-size:.8rem}
+.auth-form input{box-shadow:none}
+.chk{display:inline-flex;align-items:center;gap:8px;font-size:.86rem;cursor:pointer;user-select:none;align-self:flex-start}
+.chk input{width:16px;height:16px;margin:0;accent-color:var(--primary)}
+.auth-submit{width:100%;min-height:40px;box-shadow:none!important;filter:none!important}
+.auth-submit:hover{background:color-mix(in srgb,var(--primary) 86%,var(--text))}
+.auth-err{font-size:.84rem;color:var(--bad);background:var(--bad-bg);border:1px solid color-mix(in srgb,var(--bad) 25%,transparent);border-radius:8px;padding:9px 12px}
+.auth-help{font-size:.82rem;color:var(--muted);background:var(--card2);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-top:-6px}
+.auth-fine{font-size:.78rem;color:var(--muted);text-align:center;margin-top:-4px}
+.auth-alt{margin:20px 0 0;font-size:.88rem;color:var(--muted)}
+.linkbtn{border:0;background:none;padding:0;color:var(--primary);font:inherit;cursor:pointer}
+.linkbtn:hover{text-decoration:underline;text-underline-offset:3px}
+.linkbtn.strong{font-weight:500}
 .pwrow{position:relative;display:block}
-.pwrow input{padding-right:64px}
-.pwtoggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--primary);font-weight:600;font-size:.78rem;cursor:pointer;padding:6px 8px;border-radius:6px}
-.pwtoggle:hover{background:var(--primary-soft)}
-.testacc{width:100%;max-width:420px}
-.ta-head{display:flex;align-items:flex-end;justify-content:space-between;gap:10px;margin-bottom:10px}
-.ta-head code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.8rem;background:var(--surface2);border:1px solid var(--line);border-radius:6px;padding:1px 6px;color:var(--text)}
-.linkbtn{border:0;background:none;color:var(--muted);font-size:.78rem;cursor:pointer;text-decoration:underline;text-underline-offset:3px;padding:4px}
-.linkbtn:hover{color:var(--bad)}
-.ta-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
-@media (min-width:520px){.ta-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.ta{display:flex;align-items:center;gap:10px;text-align:left;width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);cursor:pointer;transition:border-color .15s,transform .15s var(--ease),box-shadow .15s}
-.ta:hover{border-color:var(--primary-line);transform:translateY(-1px);box-shadow:var(--shadow)}
-.ta-t{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.3}
-.ta-t b{font-size:.86rem;font-weight:600}
-.ta-t small{font-size:.74rem;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ta-t .ta-s{color:var(--faint);font-size:.7rem}
-.ta-go{color:var(--faint);transition:transform .15s,color .15s}
-.ta:hover .ta-go{color:var(--primary);transform:translateX(2px)}
+.pwrow input{padding-right:60px}
+.pwtoggle{position:absolute;right:6px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font-weight:500;font-size:.78rem;cursor:pointer;padding:6px 8px;border-radius:6px}
+.pwtoggle:hover{color:var(--text)}
+.demo-acc{width:100%;max-width:400px;margin-top:44px}
+.da-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:8px;font-size:.8rem;color:var(--muted)}
+.da-head h2{font-size:.8rem;font-weight:600;color:var(--text)}
+.da-head code,.da-mail{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.da-head code{font-size:.78rem;color:var(--text)}
+.da-list{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.da-list li+li{border-top:1px solid var(--line)}
+.da-list button{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:12px;align-items:center;width:100%;padding:9px 14px;border:0;background:none;text-align:left;cursor:pointer;font-size:.84rem}
+.da-list button:hover{background:var(--card2)}
+.da-role{font-weight:500}
+.da-scope{grid-column:1;color:var(--muted);font-size:.76rem}
+.da-mail{grid-column:2;grid-row:1/span 2;color:var(--muted);font-size:.75rem}
+.da-foot{font-size:.78rem;color:var(--muted);margin-top:10px}
+.auth-foot{margin-top:auto;padding-top:48px;font-size:.75rem;color:var(--faint)}
+@media (max-width:480px){.auth{padding-top:36px}.auth-card{padding:24px 20px}.da-list button{grid-template-columns:1fr}.da-mail{grid-column:1;grid-row:auto;margin-top:2px}}
 .demo-who{color:#9aa0b2}.demo-who b{color:#fff;font-weight:600}
 .acc-mail{color:var(--primary);margin-top:1px}
 .sb-mail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1781,9 +1783,9 @@ async function dbOpen(){
   }
   DBX=d;DB_LAST='';
   store.set(DB_KEY,JSON.stringify(DBX));DB_LAST=JSON.stringify(DBX.users);
-  const s=store.get(SESSION_KEY);
+  const s=sess.get();
   AUTH=s&&DBX.users.some(u=>u.id===s)?s:null;
-  if(!AUTH)store.del(SESSION_KEY);
+  if(!AUTH)sess.clear();
 }
 /* Called after every action. Writes only when an account, role or permission changed. */
 function dbSync(){
@@ -1798,45 +1800,51 @@ function buildUsers(){
   PERSONA=new Set(USERS.filter(u=>u.empId).map(u=>u.empId));
 }
 
-/* ---- session ---- */
-function signIn(id,msg){
-  AUTH=id;store.set(SESSION_KEY,id);
+/* ---- session: "Keep me signed in" uses localStorage, otherwise this tab's sessionStorage ---- */
+const sess={
+  get(){const a=store.get(SESSION_KEY);if(a)return a;try{return sessionStorage.getItem(SESSION_KEY);}catch(e){return null;}},
+  set(id,remember){sess.clear();if(remember||!store.set('nec-probe','1')){store.set(SESSION_KEY,id);return;}store.del('nec-probe');try{sessionStorage.setItem(SESSION_KEY,id);}catch(e){store.set(SESSION_KEY,id);}},
+  clear(){store.del(SESSION_KEY);try{sessionStorage.removeItem(SESSION_KEY);}catch(e){}}
+};
+function signIn(id,msg,remember){
+  AUTH=id;sess.set(id,remember!==false);
   const u=ME();state.uid=id;state.view=homeFor(u);state.param=null;
   AS.err='';closeModal();render();window.scrollTo(0,0);
-  toast(msg||`Signed in as ${u.name} (${ROLE_LBL[u.role]}).`);
+  if(msg)toast(msg);
 }
 function signOut(msg){
-  AUTH=null;store.del(SESSION_KEY);stopCam();closeModal();
+  AUTH=null;sess.clear();stopCam();closeModal();
   document.body.classList.remove('dr');
   AS.mode='signin';AS.err='';render();window.scrollTo(0,0);
   if(msg)toast(msg);
 }
 
 /* ---- sign in / create account screen ---- */
-const AS={mode:'signin',err:'',busy:false,email:''};
-const ROLE_BLURB={owner:'Everything, every office',hr:'All offices, rules and access',manager:'Their offices, approvals, reports',supervisor:'Their own team, view only',gatekeeper:'Badge scanner at one site',viewer:'Read-only, granted offices',employee:'Own day, sheet and requests'};
+const AS={mode:'signin',err:'',busy:false,email:'',remember:true};
 function scopeLabel(u){
   if(u.role==='owner'||u.role==='hr')return 'All offices';
   if((u.role==='supervisor'||u.role==='employee')&&u.empId&&EMPMAP[u.empId])return OFFMAP[EMPMAP[u.empId].officeId].name;
   return u.offices.map(o=>OFFMAP[o]?OFFMAP[o].name:o).join(' + ');
 }
 function authFormHTML(){
-  const err=`<div id="au-err" class="note bad" ${AS.err?'':'hidden'}>${esc(AS.err)}</div>`;
-  const pw=(id,label,ac,hint)=>`<label class="f">${label}${hint?`<small>${hint}</small>`:''}<span class="pwrow"><input type="password" id="${id}" autocomplete="${ac}" required><button type="button" class="pwtoggle" data-act="pwtoggle" data-for="${id}" aria-label="Show password">Show</button></span></label>`;
+  const err=`<div id="au-err" class="auth-err" role="alert" ${AS.err?'':'hidden'}>${esc(AS.err)}</div>`;
+  const pwInput=(id,ac)=>`<span class="pwrow"><input type="password" id="${id}" autocomplete="${ac}" required><button type="button" class="pwtoggle" data-act="pwtoggle" data-for="${id}" aria-label="Show password">Show</button></span>`;
   if(AS.mode==='register')return `<form class="auth-form" data-form="register" novalidate>
-    <div><h2>Create your account</h2><p class="muted small" style="margin-top:4px">For employees. Use the number printed on your badge.</p></div>
-    <label class="f">Employee number<input type="text" id="au-code" inputmode="numeric" placeholder="Example: NEC-0042 or 42" autocomplete="off" required></label>
-    <label class="f">Work email<input type="email" id="au-email" autocomplete="email" placeholder="you@company.com" value="${esc(AS.email)}" required></label>
-    ${pw('au-pw','Password','new-password','At least 8 characters, with a letter and a number')}
-    ${pw('au-pw2','Confirm password','new-password')}
+    <div><h1>Create your account</h1><p class="auth-sub">You’ll need the employee number printed on your ID badge.</p></div>
+    <label class="f">Employee number<input type="text" id="au-code" placeholder="NEC-0042" autocomplete="off" spellcheck="false" required></label>
+    <label class="f">Work email<input type="email" id="au-email" autocomplete="email" value="${esc(AS.email)}" required></label>
+    <div class="f"><label for="au-pw">Password</label>${pwInput('au-pw','new-password')}<small class="f-hint">At least 8 characters, including a letter and a number.</small></div>
+    <div class="f"><label for="au-pw2">Confirm password</label>${pwInput('au-pw2','new-password')}</div>
     ${err}
     <button class="btn auth-submit" type="submit" ${AS.busy?'disabled':''}>${AS.busy?'Creating account…':'Create account'}</button>
-    <div class="note" style="font-size:.8rem">New accounts start with the <b>Employee</b> role. The Owner or HR Admin can change your role and office access on the Access page.</div>
+    <p class="auth-fine">New accounts get Employee access. Your HR Admin can change it.</p>
   </form>`;
   return `<form class="auth-form" data-form="signin" novalidate>
-    <div><h2>Welcome back</h2><p class="muted small" style="margin-top:4px">Sign in to see your attendance dashboard.</p></div>
-    <label class="f">Email<input type="email" id="au-email" autocomplete="username" placeholder="you@company.com" value="${esc(AS.email)}" required></label>
-    ${pw('au-pw','Password','current-password')}
+    <h1>Sign in</h1>
+    <label class="f">Work email<input type="email" id="au-email" autocomplete="username" value="${esc(AS.email)}" required></label>
+    <div class="f"><div class="f-row"><label for="au-pw">Password</label><button type="button" class="linkbtn" data-act="forgotpw">Forgot password?</button></div>${pwInput('au-pw','current-password')}</div>
+    <div id="au-help" class="auth-help" hidden>Passwords are reset by your HR Admin. Ask them to remove your account and add you again with a new temporary password.</div>
+    <label class="chk"><input type="checkbox" id="au-remember" ${AS.remember?'checked':''}> Keep me signed in</label>
     ${err}
     <button class="btn auth-submit" type="submit" ${AS.busy?'disabled':''}>${AS.busy?'Signing in…':'Sign in'}</button>
   </form>`;
@@ -1844,37 +1852,32 @@ function authFormHTML(){
 function renderAuth(){
   document.body.classList.add('signed-out');
   for(const id of ['demo','side','top','main','bottom'])$('#'+id).innerHTML='';
-  const tests=USERS.filter(u=>u.test&&u.email);
-  const testHTML=AS.mode==='signin'&&tests.length?`<div class="testacc">
-    <div class="ta-head"><div><b>Test accounts</b><div class="small muted">Password for all: <code>${TEST_PASSWORD}</code></div></div><button class="linkbtn" data-act="resetdb">Reset accounts</button></div>
-    <div class="ta-list">${tests.map(u=>`<button class="ta" data-act="quicklogin" data-id="${u.id}" title="Sign in as ${esc(u.email)}"><span class="av" style="${avStyle(u.empId||u.id.length*13)}" aria-hidden="true">${initials(u.name)}</span><span class="ta-t"><b>${ROLE_LBL[u.role]}</b><small>${esc(u.email)}</small><small class="ta-s">${esc(scopeLabel(u))} · ${esc(ROLE_BLURB[u.role]||'')}</small></span><span class="ta-go" aria-hidden="true">→</span></button>`).join('')}</div></div>`:'';
+  const reg=AS.mode==='register',tests=USERS.filter(u=>u.test&&u.email);
+  const demo=!reg&&tests.length?`<section class="demo-acc" aria-labelledby="da-h">
+    <div class="da-head"><h2 id="da-h">Demo accounts</h2><span>Password <code>${TEST_PASSWORD}</code></span></div>
+    <ul class="da-list">${tests.map(u=>`<li><button type="button" data-act="quicklogin" data-id="${u.id}"><span class="da-role">${ROLE_LBL[u.role]}</span><span class="da-scope">${esc(scopeLabel(u))}</span><span class="da-mail">${esc(u.email)}</span></button></li>`).join('')}</ul>
+    <p class="da-foot">Select an account to sign in with it. <button type="button" class="linkbtn" data-act="resetdb">Restore demo accounts</button></p>
+  </section>`:'';
   $('#auth').innerHTML=`<div class="auth">
-   <aside class="auth-brand">
-    <div class="ab-logo"><div class="logo" aria-hidden="true">N</div><b>NEC Attendance</b></div>
-    <div class="ab-copy"><h1>Attendance for every office, in one place.</h1><p>Check in with GPS or a badge scan, approve corrections and overtime, and sign off monthly sheets.</p>
-    <ul class="ab-list"><li>Each role sees only what it should</li><li>Timesheets calculated from the records</li><li>Works on phone and laptop</li></ul></div>
-    <div class="ab-foot">Accounts are stored in this browser only. Attendance figures are sample data.</div>
-   </aside>
-   <main class="auth-main">
-    <div class="auth-card">
-     <div class="tabs auth-tabs" role="group" aria-label="Sign in or create account"><button class="tab" aria-pressed="${AS.mode==='signin'}" data-act="authmode" data-v="signin">Sign in</button><button class="tab" aria-pressed="${AS.mode==='register'}" data-act="authmode" data-v="register">Create account</button></div>
-     ${authFormHTML()}
-    </div>
-    ${testHTML}
-   </main></div>`;
-  const f=$('#au-email');if(f&&!('ontouchstart' in window))setTimeout(()=>f.focus(),30);
+    <header class="auth-top"><span class="auth-mark" aria-hidden="true">N</span>NEC Attendance</header>
+    <main class="auth-card">${authFormHTML()}</main>
+    <p class="auth-alt">${reg?'Already have an account? <button type="button" class="linkbtn strong" data-act="authmode" data-v="signin">Sign in</button>':'New employee? <button type="button" class="linkbtn strong" data-act="authmode" data-v="register">Create an account</button>'}</p>
+    ${demo}
+    <footer class="auth-foot">Demo environment · accounts are stored in this browser only</footer>
+  </div>`;
+  const f=$(reg?'#au-code':'#au-email');if(f&&!('ontouchstart' in window))setTimeout(()=>f.focus(),30);
 }
 function authFail(msg){AS.err=msg;const e=$('#au-err');if(e){e.textContent=msg;e.hidden=false;}}
 function authBusy(on,label){AS.busy=on;const b=$('.auth-submit');if(b){b.disabled=on;if(label)b.textContent=label;}}
 async function doSignIn(){
-  const email=normEmail($('#au-email').value),pw=$('#au-pw').value;AS.email=email;
+  const email=normEmail($('#au-email').value),pw=$('#au-pw').value,rm=$('#au-remember');AS.email=email;AS.remember=!rm||rm.checked;
   if(!EMAIL_RE.test(email))return authFail('Enter a valid email address.');
   if(!pw)return authFail('Enter your password.');
   authBusy(true,'Signing in…');
   const u=USERS.find(x=>x.email===email),ok=await checkPw(u,pw);
   authBusy(false,'Sign in');
   if(!ok)return authFail(u&&u.hash.startsWith('pbkdf2$')&&!hasSubtle()?'This page must be opened over https to check passwords.':'Email or password is incorrect.');
-  signIn(u.id);
+  AS.email='';signIn(u.id,null,AS.remember);
 }
 async function doRegister(){
   const raw=$('#au-code').value,email=normEmail($('#au-email').value),pw=$('#au-pw').value,pw2=$('#au-pw2').value;AS.email=email;
@@ -1902,9 +1905,10 @@ document.addEventListener('submit',e=>{
 const ACT_AUTH={
   authmode:t=>{AS.mode=t.dataset.v;AS.err='';AS.email='';renderAuth();},
   pwtoggle:t=>{const i=$('#'+t.dataset.for);if(!i)return;const show=i.type==='password';i.type=show?'text':'password';t.textContent=show?'Hide':'Show';t.setAttribute('aria-label',show?'Hide password':'Show password');},
-  quicklogin:async t=>{const u=USERS.find(x=>x.id===t.dataset.id);if(!u||AS.busy)return;AS.busy=true;const ok=await checkPw(u,TEST_PASSWORD);AS.busy=false;if(ok)signIn(u.id);else{AS.email=u.email;renderAuth();authFail('This test account\'s password was changed. Use Reset accounts to restore it.');}},
-  resetdb:()=>confirmModal('Delete every account in this browser, including ones you created, and restore the 8 test accounts?','Reset accounts','resetdbgo','',true),
-  resetdbgo:async()=>{closeModal();store.del(DB_KEY);store.del(SESSION_KEY);await dbOpen();init();AS.email='';AS.err='';render();toast('Accounts reset. The 8 test accounts are back.');},
+  quicklogin:t=>{const u=USERS.find(x=>x.id===t.dataset.id),e=$('#au-email'),p=$('#au-pw');if(!u||!e||!p||AS.busy)return;e.value=u.email;p.value=TEST_PASSWORD;doSignIn().catch(()=>{authBusy(false);authFail('Something went wrong. Please try again.');});},
+  forgotpw:()=>{const h=$('#au-help');if(h)h.hidden=!h.hidden;},
+  resetdb:()=>confirmModal('Delete every account in this browser, including ones you created, and restore the 8 demo accounts?','Restore demo accounts','resetdbgo','',true),
+  resetdbgo:async()=>{closeModal();store.del(DB_KEY);sess.clear();await dbOpen();init();AS.email='';AS.err='';render();toast('Demo accounts restored.');},
   logout:()=>signOut('You are signed out.')
 };
 
