@@ -478,6 +478,59 @@ details.more[open]>summary::after{transform:rotate(-135deg)}
 .acc-mail{color:var(--primary);margin-top:1px}
 .sb-mail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
+/* account menu */
+.umenu-wrap{position:relative}
+.avbtn{display:flex;align-items:center;gap:4px;border:1px solid var(--line);background:var(--card);border-radius:999px;padding:2px 8px 2px 2px;cursor:pointer;color:var(--muted);transition:border-color .15s}
+.avbtn:hover,.avbtn[aria-expanded=true]{border-color:var(--line2);color:var(--text)}
+.avbtn .av{width:30px;height:30px}
+.avbtn .chev{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .15s}
+.avbtn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.umenu{position:absolute;right:0;top:calc(100% + 8px);width:260px;z-index:40;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow-lg);padding:6px;animation:pop .16s var(--ease)}
+.um-head{display:flex;gap:10px;align-items:center;padding:10px 10px 12px;border-bottom:1px solid var(--line);margin-bottom:6px}
+.um-head b{display:block;font-size:.88rem;font-weight:600}
+.um-head small{display:block;color:var(--muted);font-size:.76rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.um-role{display:inline-block;margin-top:5px;font-size:.68rem;font-weight:600;color:var(--primary);background:var(--primary-soft);border-radius:999px;padding:1px 8px}
+.umenu [role=menuitem]{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:0 10px;border:0;background:none;border-radius:8px;cursor:pointer;font-size:.86rem;color:var(--text);text-align:left}
+.umenu [role=menuitem]:hover,.umenu [role=menuitem]:focus-visible{background:var(--surface2);outline:none}
+.umenu svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--muted);flex:none}
+.um-sep{height:1px;background:var(--line);margin:6px 4px}
+.umenu .um-out{color:var(--bad)}.umenu .um-out svg{color:var(--bad)}
+/* sidebar: footer always visible */
+.sb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;margin:0 -12px;padding:0 12px 8px;scrollbar-width:thin}
+.side{overflow:hidden!important}
+.sb-foot{border-top:1px solid var(--line);margin:0 -12px;padding:12px 12px 0}
+.sb-foot .btn svg{width:15px;height:15px}
+/* sign-in page details */
+.auth{position:relative;isolation:isolate}
+.auth::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background-image:radial-gradient(var(--line2) 1px,transparent 1.2px);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 65% 50% at 50% 0%,#000 25%,transparent 75%);mask-image:radial-gradient(ellipse 65% 50% at 50% 0%,#000 25%,transparent 75%)}
+.auth::after{content:"";position:absolute;left:0;right:0;top:0;height:420px;z-index:-2;pointer-events:none;background:radial-gradient(ellipse 50% 70% at 50% 0%,color-mix(in srgb,var(--primary) 9%,transparent),transparent 70%)}
+.auth-top{flex-direction:column;gap:10px;margin-bottom:26px}
+.auth-brand{display:flex;align-items:center;gap:10px}
+.auth-now{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;font-weight:400;color:var(--muted);border:1px solid var(--line);background:color-mix(in srgb,var(--card) 80%,transparent);border-radius:999px;padding:3px 12px 3px 10px;font-variant-numeric:tabular-nums}
+.live-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px var(--ok-bg)}
+.auth-card{box-shadow:0 1px 2px rgba(16,24,40,.05),0 12px 32px -12px rgba(16,24,40,.14)}
+.ifield{position:relative;display:block}
+.ifield>svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;stroke:var(--faint);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none;transition:stroke .15s}
+.ifield:focus-within>svg{stroke:var(--primary)}
+.ifield input{padding-left:38px}
+.da-list button{grid-template-columns:auto minmax(0,1fr) auto}
+.da-ic{grid-row:1/span 2;width:30px;height:30px;border-radius:8px;display:grid;place-items:center;background:hsl(var(--h) 70% 50% / .12);color:hsl(var(--h) 60% 42%)}
+:root[data-theme="dark"] .da-ic{background:hsl(var(--h) 60% 60% / .14);color:hsl(var(--h) 75% 72%)}
+.da-ic svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.da-role{grid-column:2}.da-scope{grid-column:2}.da-mail{grid-column:3}
+.da-list button:hover .da-mail{color:var(--text)}
+.auth-foot{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px 10px}
+.af-item,.af-theme{display:inline-flex;align-items:center;gap:6px}
+.af-item svg,.af-theme svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.af-theme{color:var(--faint)!important;font-size:inherit}.af-theme:hover{color:var(--text)!important}
+.so{display:flex;flex-direction:column;align-items:center;text-align:center;gap:14px;padding:6px 0}
+.so-ic{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;background:var(--ok-bg);color:var(--ok);box-shadow:0 0 0 8px color-mix(in srgb,var(--ok) 6%,transparent)}
+.so-ic svg{width:26px;height:26px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.so h1{font-size:1.3rem;font-weight:600;letter-spacing:-.02em}
+.so .auth-sub{margin-top:-4px}
+.so .auth-submit{margin-top:6px}
+@media (max-width:480px){.da-list button{grid-template-columns:auto minmax(0,1fr)}.da-mail{grid-column:2;grid-row:auto}.da-ic{grid-row:1/span 3}}
+
 /* ---------- responsive tweaks ---------- */
 @media (max-width:600px){
   .top .mbrand b{white-space:nowrap;font-size:.92rem}
@@ -894,7 +947,8 @@ let toastT=null;
 function toast(msg,o){o=o||{};const el=$('#toast');el.innerHTML=`<div class="toast ${o.bad?'bad':''}"><span>${esc(msg)}</span>${o.action?`<button data-act="toastact">${esc(o.action.label)}</button>`:''}</div>`;window._ta=o.action&&o.action.fn;clearTimeout(toastT);toastT=setTimeout(()=>{el.innerHTML='';},o.action?9000:4500);}
 function modal(html){$('#toast').innerHTML='';$('#modal').innerHTML=`<div class="ov"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;const f=$('#modal input:not([disabled]),#modal textarea,#modal select,#modal .btn');if(f)setTimeout(()=>f.focus(),30);}
 function closeModal(){$('#modal').innerHTML='';MK=null;}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){closeModal();if(state.umenu){state.umenu=false;renderTop();}}});
+document.addEventListener('click',e=>{if(state.umenu&&!e.target.closest('.avbtn')&&!(e.target.closest('.umenu')&&!e.target.closest('[role=menuitem]'))){state.umenu=false;setTimeout(()=>{if(AUTH)renderTop();},0);}},true);
 
 /* ============ shell ============ */
 function render(){
@@ -1586,8 +1640,24 @@ Object.assign(IC,{
   clock:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   export:'<svg viewBox="0 0 24 24"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 14v4.5a1.5 1.5 0 0 0 1.5 1.5h11a1.5 1.5 0 0 0 1.5-1.5V14"/></svg>',
   menu:'<svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
-  folder:'<svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>'
+  folder:'<svg viewBox="0 0 24 24"><path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2h8a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/></svg>',
+  logout:'<svg viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9.5 16.5 5 12l4.5-4.5M5 12h11"/></svg>',
+  moon:'<svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>',
+  sheet:'<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 9h16M9 9v11"/></svg>',
+  mail:'<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg>',
+  lock:'<svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></svg>',
+  ok:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12.5 2.8 2.8L16.5 9.5"/></svg>'
 });
+const ROLE_IC={
+  owner:'<svg viewBox="0 0 24 24"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z"/></svg>',
+  hr:IC.users,
+  manager:'<svg viewBox="0 0 24 24"><path d="M4 20V5a1 1 0 0 1 1-1h9a1 1 0 0 1 1 1v15M15 9h4a1 1 0 0 1 1 1v10M3 20h18M8 8h3M8 12h3M8 16h3"/></svg>',
+  supervisor:'<svg viewBox="0 0 24 24"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9.5 4V3h5v1M9 10h6M9 14h4"/></svg>',
+  gatekeeper:IC.scan,
+  viewer:'<svg viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  employee:'<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5"/></svg>'
+};
+const ROLE_HUE={owner:38,hr:262,manager:215,supervisor:170,gatekeeper:12,viewer:290,employee:145};
 const VIEW_TITLE={dashboard:'Dashboard',myday:'My day',scan:'Scan badges',approvals:'Approvals',reports:'Reports',badges:'Badges',settings:'Settings',access:'Access',profile:'Employee profile'};
 const VIEW_ICON={dashboard:'dash',myday:'day',scan:'scan',approvals:'appr',reports:'rep',badges:'badge',settings:'set',access:'acc',profile:'users'};
 const ADMIN_VIEWS=['badges','settings','access'];
@@ -1595,12 +1665,22 @@ const OFF_COL=['#6d8cf5','#3fb88a','#e0a23c','#e0736a','#a07cf0'];
 const canExport=u=>u.role==='owner'||u.role==='hr'||!!u.perms.exp;
 const avStyle=id=>`--h:${(id*47)%360}`;
 const av=(e,cls)=>`<span class="av ${cls||''}" style="${avStyle(e.id)}" aria-hidden="true">${initials(e.name)}</span>`;
-function go(v,p){document.body.classList.remove('dr');state.view=v;state.param=p==null?null:p;render();window.scrollTo(0,0);}
+function go(v,p){document.body.classList.remove('dr');state.umenu=false;state.view=v;state.param=p==null?null:p;render();window.scrollTo(0,0);}
 
 function renderTop(){
   const u=U(),pc=pendingCount(u),me=u.empId?EMPMAP[u.empId]:null;
   const who=u.name===ROLE_LBL[u.role]?ROLE_LBL[u.role]:u.name;
-  $('#top').innerHTML=`<button class="iconbtn menu" data-act="drawer" aria-label="Open menu">${IC.menu}</button><div class="mbrand"><div class="logo" aria-hidden="true">N</div><b>NEC Attendance</b></div><nav class="crumb" aria-label="Breadcrumb"><span class="c-home">NEC Attendance</span><span class="c-sep" aria-hidden="true">/</span>${IC[VIEW_ICON[state.view]]||IC.dash}<b>${VIEW_TITLE[state.view]||'Dashboard'}</b></nav><div class="sp"></div>${canExport(u)&&u.role!=='employee'?`<button class="btn ghost sm hide-s" data-act="nav" data-v="reports">${IC.export}<span>Export</span></button>`:''}<button class="iconbtn" data-act="notif" aria-label="Notifications${pc?', '+pc+' waiting':''}">${IC.bell}${pc?`<span class="cnt">${pc}</span>`:''}</button><button class="iconbtn" data-act="theme" aria-label="Switch light or dark mode" title="Light / dark">◐</button><span class="av" style="${avStyle(u.empId||7)}" title="${esc(who)}">${initials(who)}</span>`;
+  $('#top').innerHTML=`<button class="iconbtn menu" data-act="drawer" aria-label="Open menu">${IC.menu}</button><div class="mbrand"><div class="logo" aria-hidden="true">N</div><b>NEC Attendance</b></div><nav class="crumb" aria-label="Breadcrumb"><span class="c-home">NEC Attendance</span><span class="c-sep" aria-hidden="true">/</span>${IC[VIEW_ICON[state.view]]||IC.dash}<b>${VIEW_TITLE[state.view]||'Dashboard'}</b></nav><div class="sp"></div>${canExport(u)&&u.role!=='employee'?`<button class="btn ghost sm hide-s" data-act="nav" data-v="reports">${IC.export}<span>Export</span></button>`:''}<button class="iconbtn" data-act="notif" aria-label="Notifications${pc?', '+pc+' waiting':''}">${IC.bell}${pc?`<span class="cnt">${pc}</span>`:''}</button>${(()=>{const me=ME()||u;return `<div class="umenu-wrap"><button class="avbtn" data-act="umenu" aria-haspopup="menu" aria-expanded="${!!state.umenu}" aria-label="Account menu for ${esc(me.name)}"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><svg class="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button>${state.umenu?umenuHTML(me):''}</div>`;})()}`;
+}
+function umenuHTML(me){
+  const dark=document.documentElement.dataset.theme==='dark';
+  return `<div class="umenu" role="menu" aria-label="Account">
+   <div class="um-head"><span class="av big" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small>${esc(me.email||'')}</small><span class="um-role">${ROLE_LBL[me.role]}</span></div></div>
+   ${me.empId&&navFor(me).some(n=>n.v==='myday'||n.v==='dashboard')?`<button role="menuitem" data-act="openprof" data-id="${me.empId}">${IC.sheet}<span>My timesheet</span></button>`:''}
+   <button role="menuitem" data-act="theme">${IC.moon}<span>${dark?'Light mode':'Dark mode'}</span></button>
+   <div class="um-sep" role="separator"></div>
+   <button role="menuitem" class="um-out" data-act="logout">${IC.logout}<span>Sign out</span></button>
+  </div>`;
 }
 function renderNav(){
   const u=U(),items=navFor(u),view=state.view,cur=view==='profile'?(u.role==='employee'?'myday':'dashboard'):view,pc=pendingCount(u);
@@ -1611,8 +1691,8 @@ function renderNav(){
   const offHTML=offs.length>1?`<div class="sb-label">Offices</div>${offs.map((o,i)=>`<button data-act="sboffice" data-id="${o.id}" ${cur==='dashboard'&&state.dash.office===o.id?'aria-current="true"':''}><span class="fold" style="color:${OFF_COL[i%5]}">${IC.folder}</span><span>${esc(o.name)}</span></button>`).join('')}`:'';
   $('#side').innerHTML=`<div class="sb-brand"><div class="logo" aria-hidden="true">N</div><div><b>NEC Attendance</b><small>5 offices · 100 employees</small></div></div>
   ${items.some(n=>n.v==='dashboard')?`<button class="sb-search" data-act="gsearch">${IC.search}<span>Search people</span><kbd>/</kbd></button>`:''}
-  <div class="sb-label">Menu</div><div class="sb-nav">${mainNav.map(btn).join('')}</div>${admNav.length?`<div class="sb-label">Manage</div><div class="sb-nav">${admNav.map(btn).join('')}</div>`:''}${offHTML}
-  <div class="sb-foot">${(()=>{const me=ME()||u;return `<div class="sb-me"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small class="sb-mail">${esc(me.email||ROLE_LBL[me.role])}</small><small>${ROLE_LBL[me.role]}</small></div></div>`;})()}<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">Sign out</button></div></div>`;
+  <div class="sb-scroll"><div class="sb-label">Menu</div><div class="sb-nav">${mainNav.map(btn).join('')}</div>${admNav.length?`<div class="sb-label">Manage</div><div class="sb-nav">${admNav.map(btn).join('')}</div>`:''}${offHTML}</div>
+  <div class="sb-foot">${(()=>{const me=ME()||u;return `<div class="sb-me"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small class="sb-mail">${esc(me.email||ROLE_LBL[me.role])}</small><small>${ROLE_LBL[me.role]}</small></div></div>`;})()}<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">${IC.logout}Sign out</button></div></div>`;
   let b;
   if(items.length>5){const shown=items.slice(0,4),rest=items.slice(4);b=shown.map(btn).join('')+`<button data-act="more" ${rest.some(n=>n.v===cur)?'aria-current="page"':''}>${IC.more}<span>More</span></button>`;}
   else b=items.map(btn).join('');
@@ -1813,14 +1893,16 @@ function signIn(id,msg,remember){
   if(msg)toast(msg);
 }
 function signOut(msg){
-  AUTH=null;sess.clear();stopCam();closeModal();
+  const me=ME();
+  AUTH=null;sess.clear();stopCam();closeModal();state.umenu=false;
   document.body.classList.remove('dr');
-  AS.mode='signin';AS.err='';render();window.scrollTo(0,0);
-  if(msg)toast(msg);
+  AS.mode='signedout';AS.outEmail=me&&me.email||'';AS.outMsg=msg||'';AS.err='';AS.email='';
+  render();window.scrollTo(0,0);
 }
 
 /* ---- sign in / create account screen ---- */
-const AS={mode:'signin',err:'',busy:false,email:'',remember:true};
+const AS={mode:'signin',err:'',busy:false,email:'',remember:true,outEmail:'',outMsg:''};
+const authNow=()=>{const d=dParse(TODAY);return `${DOWL[d.getDay()]}, ${d.getDate()} ${MON[d.getMonth()]} · ${fmtT(curMin())}`;};
 function scopeLabel(u){
   if(u.role==='owner'||u.role==='hr')return 'All offices';
   if((u.role==='supervisor'||u.role==='employee')&&u.empId&&EMPMAP[u.empId])return OFFMAP[EMPMAP[u.empId].officeId].name;
@@ -1828,11 +1910,11 @@ function scopeLabel(u){
 }
 function authFormHTML(){
   const err=`<div id="au-err" class="auth-err" role="alert" ${AS.err?'':'hidden'}>${esc(AS.err)}</div>`;
-  const pwInput=(id,ac)=>`<span class="pwrow"><input type="password" id="${id}" autocomplete="${ac}" required><button type="button" class="pwtoggle" data-act="pwtoggle" data-for="${id}" aria-label="Show password">Show</button></span>`;
+  const pwInput=(id,ac)=>`<span class="pwrow ifield">${IC.lock}<input type="password" id="${id}" autocomplete="${ac}" required><button type="button" class="pwtoggle" data-act="pwtoggle" data-for="${id}" aria-label="Show password">Show</button></span>`;
   if(AS.mode==='register')return `<form class="auth-form" data-form="register" novalidate>
     <div><h1>Create your account</h1><p class="auth-sub">You’ll need the employee number printed on your ID badge.</p></div>
-    <label class="f">Employee number<input type="text" id="au-code" placeholder="NEC-0042" autocomplete="off" spellcheck="false" required></label>
-    <label class="f">Work email<input type="email" id="au-email" autocomplete="email" value="${esc(AS.email)}" required></label>
+    <label class="f">Employee number<span class="ifield">${IC.badge}<input type="text" id="au-code" placeholder="NEC-0042" autocomplete="off" spellcheck="false" required></span></label>
+    <label class="f">Work email<span class="ifield">${IC.mail}<input type="email" id="au-email" autocomplete="email" placeholder="name@company.com" value="${esc(AS.email)}" required></span></label>
     <div class="f"><label for="au-pw">Password</label>${pwInput('au-pw','new-password')}<small class="f-hint">At least 8 characters, including a letter and a number.</small></div>
     <div class="f"><label for="au-pw2">Confirm password</label>${pwInput('au-pw2','new-password')}</div>
     ${err}
@@ -1840,8 +1922,8 @@ function authFormHTML(){
     <p class="auth-fine">New accounts get Employee access. Your HR Admin can change it.</p>
   </form>`;
   return `<form class="auth-form" data-form="signin" novalidate>
-    <h1>Sign in</h1>
-    <label class="f">Work email<input type="email" id="au-email" autocomplete="username" value="${esc(AS.email)}" required></label>
+    <div><h1>Sign in</h1><p class="auth-sub">Welcome back. Enter your work email to continue.</p></div>
+    <label class="f">Work email<span class="ifield">${IC.mail}<input type="email" id="au-email" autocomplete="username" placeholder="name@company.com" value="${esc(AS.email)}" required></span></label>
     <div class="f"><div class="f-row"><label for="au-pw">Password</label><button type="button" class="linkbtn" data-act="forgotpw">Forgot password?</button></div>${pwInput('au-pw','current-password')}</div>
     <div id="au-help" class="auth-help" hidden>Passwords are reset by your HR Admin. Ask them to remove your account and add you again with a new temporary password.</div>
     <label class="chk"><input type="checkbox" id="au-remember" ${AS.remember?'checked':''}> Keep me signed in</label>
@@ -1852,20 +1934,26 @@ function authFormHTML(){
 function renderAuth(){
   document.body.classList.add('signed-out');
   for(const id of ['demo','side','top','main','bottom'])$('#'+id).innerHTML='';
-  const reg=AS.mode==='register',tests=USERS.filter(u=>u.test&&u.email);
-  const demo=!reg&&tests.length?`<section class="demo-acc" aria-labelledby="da-h">
+  const reg=AS.mode==='register',out=AS.mode==='signedout',tests=USERS.filter(u=>u.test&&u.email);
+  const demo=!reg&&!out&&tests.length?`<section class="demo-acc" aria-labelledby="da-h">
     <div class="da-head"><h2 id="da-h">Demo accounts</h2><span>Password <code>${TEST_PASSWORD}</code></span></div>
-    <ul class="da-list">${tests.map(u=>`<li><button type="button" data-act="quicklogin" data-id="${u.id}"><span class="da-role">${ROLE_LBL[u.role]}</span><span class="da-scope">${esc(scopeLabel(u))}</span><span class="da-mail">${esc(u.email)}</span></button></li>`).join('')}</ul>
+    <ul class="da-list">${tests.map(u=>`<li><button type="button" data-act="quicklogin" data-id="${u.id}"><span class="da-ic" style="--h:${ROLE_HUE[u.role]||220}" aria-hidden="true">${ROLE_IC[u.role]||''}</span><span class="da-role">${ROLE_LBL[u.role]}</span><span class="da-scope">${esc(scopeLabel(u))}</span><span class="da-mail">${esc(u.email)}</span></button></li>`).join('')}</ul>
     <p class="da-foot">Select an account to sign in with it. <button type="button" class="linkbtn" data-act="resetdb">Restore demo accounts</button></p>
   </section>`:'';
   $('#auth').innerHTML=`<div class="auth">
-    <header class="auth-top"><span class="auth-mark" aria-hidden="true">N</span>NEC Attendance</header>
-    <main class="auth-card">${authFormHTML()}</main>
-    <p class="auth-alt">${reg?'Already have an account? <button type="button" class="linkbtn strong" data-act="authmode" data-v="signin">Sign in</button>':'New employee? <button type="button" class="linkbtn strong" data-act="authmode" data-v="register">Create an account</button>'}</p>
+    <header class="auth-top"><div class="auth-brand"><span class="auth-mark" aria-hidden="true">N</span>NEC Attendance</div><div class="auth-now"><span class="live-dot" aria-hidden="true"></span><span id="auth-now">${authNow()}</span></div></header>
+    <main class="auth-card">${out?signedOutHTML():authFormHTML()}</main>
+    <p class="auth-alt">${out?'Use a different account? <button type="button" class="linkbtn strong" data-act="authmode" data-v="signin">Sign in with another email</button>':reg?'Already have an account? <button type="button" class="linkbtn strong" data-act="authmode" data-v="signin">Sign in</button>':'New employee? <button type="button" class="linkbtn strong" data-act="authmode" data-v="register">Create an account</button>'}</p>
     ${demo}
-    <footer class="auth-foot">Demo environment · accounts are stored in this browser only</footer>
+    <footer class="auth-foot"><span class="af-item">${IC.lock}Passwords are stored as salted hashes</span><span class="af-sep" aria-hidden="true">·</span><span class="af-item">Demo data lives in this browser</span><span class="af-sep" aria-hidden="true">·</span><button type="button" class="linkbtn af-theme" data-act="theme">${IC.moon}${document.documentElement.dataset.theme==='dark'?'Light mode':'Dark mode'}</button></footer>
   </div>`;
-  const f=$(reg?'#au-code':'#au-email');if(f&&!('ontouchstart' in window))setTimeout(()=>f.focus(),30);
+  const f=out?$('[data-act=signinagain]'):$(reg?'#au-code':'#au-email');if(f&&!('ontouchstart' in window))setTimeout(()=>f.focus(),30);
+}
+function signedOutHTML(){
+  return `<div class="so"><div class="so-ic" aria-hidden="true">${IC.ok}</div>
+    <h1>You’re signed out</h1>
+    <p class="auth-sub">${AS.outMsg?esc(AS.outMsg)+' ':''}${AS.outEmail?`You’ve been signed out of <b>${esc(AS.outEmail)}</b>.`:'You’ve been signed out.'} If you’re on a shared computer, close this browser window.</p>
+    <button type="button" class="btn auth-submit" data-act="signinagain">Sign in again</button></div>`;
 }
 function authFail(msg){AS.err=msg;const e=$('#au-err');if(e){e.textContent=msg;e.hidden=false;}}
 function authBusy(on,label){AS.busy=on;const b=$('.auth-submit');if(b){b.disabled=on;if(label)b.textContent=label;}}
@@ -1903,13 +1991,15 @@ document.addEventListener('submit',e=>{
   (f==='register'?doRegister():doSignIn()).catch(()=>{authBusy(false);authFail('Something went wrong. Please try again.');});
 });
 const ACT_AUTH={
+  umenu:()=>{state.umenu=!state.umenu;renderTop();if(state.umenu){const f=$('.umenu [role=menuitem]');if(f)f.focus();}},
+  signinagain:()=>{AS.mode='signin';AS.email=AS.outEmail||'';AS.err='';renderAuth();const p=$('#au-pw');if(p&&AS.email)p.focus();},
   authmode:t=>{AS.mode=t.dataset.v;AS.err='';AS.email='';renderAuth();},
   pwtoggle:t=>{const i=$('#'+t.dataset.for);if(!i)return;const show=i.type==='password';i.type=show?'text':'password';t.textContent=show?'Hide':'Show';t.setAttribute('aria-label',show?'Hide password':'Show password');},
   quicklogin:t=>{const u=USERS.find(x=>x.id===t.dataset.id),e=$('#au-email'),p=$('#au-pw');if(!u||!e||!p||AS.busy)return;e.value=u.email;p.value=TEST_PASSWORD;doSignIn().catch(()=>{authBusy(false);authFail('Something went wrong. Please try again.');});},
   forgotpw:()=>{const h=$('#au-help');if(h)h.hidden=!h.hidden;},
   resetdb:()=>confirmModal('Delete every account in this browser, including ones you created, and restore the 8 demo accounts?','Restore demo accounts','resetdbgo','',true),
   resetdbgo:async()=>{closeModal();store.del(DB_KEY);sess.clear();await dbOpen();init();AS.email='';AS.err='';render();toast('Demo accounts restored.');},
-  logout:()=>signOut('You are signed out.')
+  logout:()=>signOut()
 };
 
 /* ============ actions ============ */
@@ -1917,7 +2007,7 @@ function confirmModal(text,label,act,id,bad){modal(`<h2>Are you sure?</h2><p sty
 function homeFor(u){return u.role==='employee'?'myday':u.role==='gatekeeper'?'scan':'dashboard';}
 const ACT={
   nav:t=>{closeModal();go(t.dataset.v);},
-  theme:()=>{const el=document.documentElement,cur=el.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');el.dataset.theme=cur==='dark'?'light':'dark';},
+  theme:()=>{const el=document.documentElement,cur=el.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');el.dataset.theme=cur==='dark'?'light':'dark';if(!AUTH){const b=$('.af-theme');if(b)b.innerHTML=IC.moon+(el.dataset.theme==='dark'?'Light mode':'Dark mode');}else if(state.umenu)renderTop();},
   reset:()=>{init();state.demoTime='live';state.sett.draft=null;state.dash={date:TODAY,q:'',office:'all',status:'all',flagged:false,shown:25,flagShown:10};closeModal();render();toast('Demo data was reset to the starting point.');},
   toastact:()=>{if(window._ta)window._ta();},
   close:()=>closeModal(),
@@ -2018,7 +2108,7 @@ Object.assign(INP,INP5,INP6);
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.set&&t.type!=='checkbox')setField(t);const a=t.dataset.inp;if(a&&INP[a])INP[a](t);});
 
 /* clock */
-setInterval(()=>{const c=$('#clock');if(!c)return;c.textContent=fmtClock();const u=U();if(u.empId&&nowSec()%20===0){const tc=$('#todayCard');if(tc)tc.innerHTML=todayCard(EMPMAP[u.empId]);}},1000);
+setInterval(()=>{const an=$('#auth-now');if(an)an.textContent=authNow();const c=$('#clock');if(!c)return;c.textContent=fmtClock();const u=U();if(u.empId&&nowSec()%20===0){const tc=$('#todayCard');if(tc)tc.innerHTML=todayCard(EMPMAP[u.empId]);}},1000);
 
 /* start */
 if(!document.documentElement.dataset.theme)document.documentElement.dataset.theme='dark';
