@@ -473,7 +473,6 @@ details.more[open]>summary::after{transform:rotate(-135deg)}
 .ta-go{color:var(--faint);transition:transform .15s,color .15s}
 .ta:hover .ta-go{color:var(--primary);transform:translateX(2px)}
 .demo-who{color:#9aa0b2}.demo-who b{color:#fff;font-weight:600}
-.demo .imp{border-color:rgba(255,210,122,.45)!important;color:#ffd27a!important}
 .acc-mail{color:var(--primary);margin-top:1px}
 .sb-mail{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
@@ -900,16 +899,13 @@ function render(){
   const me=ME();
   if(!me){AUTH=null;renderAuth();return;}
   document.body.classList.remove('signed-out');$('#auth').innerHTML='';
-  if(!USERS.some(u=>u.id===state.uid)||(state.uid!==me.id&&!canImpersonate(me)))state.uid=me.id;
+  state.uid=me.id;
   ensureView();renderDemo();renderTop();renderNav();renderMain();
 }
 function renderDemo(){
-  const where=u=>u.role==='manager'||u.role==='viewer'||u.role==='gatekeeper'?u.offices.map(o=>OFFMAP[o]?OFFMAP[o].name:o).join(' + '):(u.role==='supervisor'||u.role==='employee')&&u.empId?OFFMAP[EMPMAP[u.empId].officeId].name:'';
-  const opts=USERS.map(u=>{const w=where(u),nmx=u.name===ROLE_LBL[u.role]?ROLE_LBL[u.role]:(u.name.startsWith(ROLE_LBL[u.role])?u.name:ROLE_LBL[u.role]+' – '+u.name);return `<option value="${u.id}" ${u.id===state.uid?'selected':''}>${esc(nmx)}${w?esc(' ('+w+')'):''}</option>`;}).join('');
   const times=[['live','Live clock'],['475','7:55 AM'],['605','10:05 AM'],['775','12:55 PM'],['1050','5:30 PM'],['1185','7:45 PM'],['1290','9:30 PM']].map(([v,l])=>`<option value="${v}" ${state.demoTime===v?'selected':''}>${l}</option>`).join('');
-  const me=ME(),imp=state.uid!==me.id;
-  const viewAs=canImpersonate(me)?`<label><span>View as</span><select id="viewas" data-chg="viewas" aria-label="Preview the app as another user">${opts}</select></label>${imp?'<button class="imp" data-act="unimpersonate">← Back to my account</button>':''}`:`<span class="demo-who">Signed in as <b>${esc(me.email||me.name)}</b> · ${ROLE_LBL[me.role]}</span>`;
-  $('#demo').innerHTML=`<div class="demo-in"><span class="demo-tag">Demo</span>${viewAs}<label><span>Time</span><select data-chg="demotime" aria-label="Demo control: pretend time of day">${times}</select></label><span class="sp"></span><span class="tip">Accounts saved in this browser · attendance is sample data</span><button data-act="reset">Reset data</button></div>`;
+  const me=ME();
+  $('#demo').innerHTML=`<div class="demo-in"><span class="demo-tag">Demo</span><span class="demo-who">Signed in as <b>${esc(me.email||me.name)}</b> · ${ROLE_LBL[me.role]}</span><label><span>Time</span><select data-chg="demotime" aria-label="Demo control: pretend time of day">${times}</select></label><span class="sp"></span><span class="tip">Accounts saved in this browser · attendance is sample data</span><button data-act="reset">Reset data</button></div>`;
 }
 function renderMain(){
   const v=state.view,m=$('#main');if(v!=='scan')stopCam();
@@ -1290,13 +1286,13 @@ function vAccess(){
   const me=U();if(!(me.role==='owner'||me.role==='hr'))return denied();
   const PERMS=[['loc','See location'],['ot','See overtime'],['exp','Export'],['apr','Approve'],['scan','Scan badges']];
   const lockedFor=(u,p)=>u.role==='owner'||u.role==='employee'||u.role==='gatekeeper'||(p==='apr'&&(u.role==='supervisor'||u.role==='viewer'))||(p==='scan'&&u.role==='viewer');
-  const cards=USERS.map(u=>`<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar">${initials(u.name)}</div><div><b>${esc(u.name)}</b>${u.id===AUTH?' <span class="chip">You</span>':''}<div class="small acc-mail">${u.email?esc(u.email):'No sign-in'}</div><div class="small muted">${u.empId?EMPMAP[u.empId].code+' · '+esc(EMPMAP[u.empId].title):esc(u.note||'No employee record')}</div></div></div><button class="btn alt sm" data-act="viewasuser" data-id="${u.id}">View as</button></div>
+  const cards=USERS.map(u=>`<div class="card stack"><div class="row between"><div class="row" style="flex-wrap:nowrap"><div class="avatar">${initials(u.name)}</div><div><b>${esc(u.name)}</b>${u.id===AUTH?' <span class="chip">You</span>':''}<div class="small acc-mail">${u.email?esc(u.email):'No sign-in'}</div><div class="small muted">${u.empId?EMPMAP[u.empId].code+' · '+esc(EMPMAP[u.empId].title):esc(u.note||'No employee record')}</div></div></div></div>
   <div class="fl"><label class="f">Role<select data-chg="urole" data-id="${u.id}" ${u.role==='owner'?'disabled':''}>${(u.role==='owner'?['owner']:['hr','manager','supervisor','gatekeeper','viewer','employee']).map(r=>`<option value="${r}" ${u.role===r?'selected':''}>${ROLE_LBL[r]}</option>`).join('')}</select></label>
   <div class="f">Offices<div class="row" style="gap:6px">${u.role==='manager'||u.role==='viewer'||u.role==='gatekeeper'?OFFICES.map(o=>`<label class="oc ${u.offices.includes(o.id)?'on':''}"><input type="checkbox" data-chg="uoff" data-id="${u.id}" data-o="${o.id}" ${u.offices.includes(o.id)?'checked':''}> ${esc(o.name)}</label>`).join(''):`<span class="muted" style="padding:10px 0">${esc(userOffices(u))}</span>`}</div></div></div>
   <div class="grid g3" style="gap:4px">${PERMS.map(([p,l])=>{const lk=lockedFor(u,p);return `<label class="sw ${lk?'locked':''}"><input type="checkbox" role="switch" data-chg="uperm" data-id="${u.id}" data-p="${p}" ${u.perms[p]?'checked':''} ${lk?'disabled':''} aria-label="${l} for ${esc(u.name)}"><span class="t"></span><span>${l}</span></label>`;}).join('')}</div>
   ${u.role==='owner'?'<div class="small muted">The Owner always sees and can do everything.</div>':u.role==='employee'?'<div class="small muted">Employees see only their own records.</div>':u.role==='supervisor'?'<div class="small muted">Supervisors are view only. Approve is not available.</div>':u.role==='viewer'?'<div class="small muted">Viewers are read only. They see only the offices and items you switch on.</div>':u.role==='gatekeeper'?'<div class="small muted">Gatekeepers only scan badges at their site. They see no reports or records.</div>':''}
   ${u.role!=='owner'?`<div><button class="btn ghost sm" data-act="removeuser" data-id="${u.id}">Remove person</button></div>`:''}</div>`).join('');
-  return `<div class="head"><div><h1>Access</h1><div class="muted">Choose who sees what. Changes are saved to this browser’s database right away. Use “View as” to check the result.</div></div><div class="row"><button class="btn alt" data-act="selfcheck">Run privacy and totals check</button><button class="btn" data-act="addperson">Add person</button></div></div><div class="grid g2">${cards}</div>`;
+  return `<div class="head"><div><h1>Access</h1><div class="muted">Choose who sees what. Changes are saved to this browser’s database right away and apply the next time that person signs in.</div></div><div class="row"><button class="btn alt" data-act="selfcheck">Run privacy and totals check</button><button class="btn" data-act="addperson">Add person</button></div></div><div class="grid g2">${cards}</div>`;
 }
 let AP=null;
 function addPersonModal(){
@@ -1614,7 +1610,7 @@ function renderNav(){
   $('#side').innerHTML=`<div class="sb-brand"><div class="logo" aria-hidden="true">N</div><div><b>NEC Attendance</b><small>5 offices · 100 employees</small></div></div>
   ${items.some(n=>n.v==='dashboard')?`<button class="sb-search" data-act="gsearch">${IC.search}<span>Search people</span><kbd>/</kbd></button>`:''}
   <div class="sb-label">Menu</div><div class="sb-nav">${mainNav.map(btn).join('')}</div>${admNav.length?`<div class="sb-label">Manage</div><div class="sb-nav">${admNav.map(btn).join('')}</div>`:''}${offHTML}
-  <div class="sb-foot">${(()=>{const me=ME()||u;return `<div class="sb-me"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small class="sb-mail">${esc(me.email||ROLE_LBL[me.role])}</small><small>${ROLE_LBL[me.role]}${state.uid!==me.id?' · viewing as '+esc(u.name):''}</small></div></div>`;})()}<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">Sign out</button></div></div>`;
+  <div class="sb-foot">${(()=>{const me=ME()||u;return `<div class="sb-me"><span class="av" style="${avStyle(me.empId||7)}">${initials(me.name)}</span><div style="min-width:0"><b>${esc(me.name)}</b><small class="sb-mail">${esc(me.email||ROLE_LBL[me.role])}</small><small>${ROLE_LBL[me.role]}</small></div></div>`;})()}<div class="row" style="gap:8px;flex-wrap:nowrap"><button class="btn ghost sm" data-act="theme" style="flex:1">◐ Theme</button><button class="btn ghost sm" data-act="logout" style="flex:1">Sign out</button></div></div>`;
   let b;
   if(items.length>5){const shown=items.slice(0,4),rest=items.slice(4);b=shown.map(btn).join('')+`<button data-act="more" ${rest.some(n=>n.v===cur)?'aria-current="page"':''}>${IC.more}<span>More</span></button>`;}
   else b=items.map(btn).join('');
@@ -1705,7 +1701,6 @@ const ACT6={
   sboffice:t=>{state.dash.office=t.dataset.id;state.dash.shown=25;go('dashboard');},
   gsearch:()=>{go('dashboard');setTimeout(()=>{const i=$('#q');if(i){i.scrollIntoView({block:'center'});i.focus();}},60);},
   notif:()=>{const u=U(),n=pendingCount(u);if(n&&canApprove(u))go('approvals');else toast(n?'You have '+n+' items waiting. Only approvers can open them.':'No new notifications.');},
-  logout:()=>toast('Demo only: nothing to log out of. Use View as at the top to switch role.'),
   range:t=>{state.dash.range=t.dataset.v;document.querySelectorAll('.dg2 .tab').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===state.dash.range)));const c=$('#chartbody');if(c)c.innerHTML=chartHTML(U(),state.dash.range);},
   viewall:()=>{const p=$('#people');if(p)p.scrollIntoView({behavior:'smooth',block:'start'});},
   pgrid:()=>{state.dash.pgrid=!state.dash.pgrid;state.dash.pshown=24;renderEmpList();},
@@ -1730,7 +1725,6 @@ const store={
 };
 let DBX=null,AUTH=null,DB_LAST='';
 const ME=()=>AUTH?USERS.find(u=>u.id===AUTH)||null:null;
-const canImpersonate=u=>!!u&&(u.role==='owner'||u.role==='hr');
 const EMAIL_RE=/^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const normEmail=s=>String(s||'').trim().toLowerCase();
 const emailTaken=(email,exceptId)=>USERS.some(u=>u.email&&u.email===email&&u.id!==exceptId);
@@ -1911,14 +1905,12 @@ const ACT_AUTH={
   quicklogin:async t=>{const u=USERS.find(x=>x.id===t.dataset.id);if(!u||AS.busy)return;AS.busy=true;const ok=await checkPw(u,TEST_PASSWORD);AS.busy=false;if(ok)signIn(u.id);else{AS.email=u.email;renderAuth();authFail('This test account\'s password was changed. Use Reset accounts to restore it.');}},
   resetdb:()=>confirmModal('Delete every account in this browser, including ones you created, and restore the 8 test accounts?','Reset accounts','resetdbgo','',true),
   resetdbgo:async()=>{closeModal();store.del(DB_KEY);store.del(SESSION_KEY);await dbOpen();init();AS.email='';AS.err='';render();toast('Accounts reset. The 8 test accounts are back.');},
-  unimpersonate:()=>{const me=ME();if(!me)return;state.uid=me.id;state.view=homeFor(me);state.param=null;closeModal();render();window.scrollTo(0,0);toast('Back to your own account.');},
   logout:()=>signOut('You are signed out.')
 };
 
 /* ============ actions ============ */
 function confirmModal(text,label,act,id,bad){modal(`<h2>Are you sure?</h2><p style="margin:0">${text}</p><div class="row"><button class="btn ${bad?'bad':''}" style="flex:1" data-act="${act}" data-id="${id||''}">${label}</button><button class="btn ghost" data-act="close">Cancel</button></div>`);}
 function homeFor(u){return u.role==='employee'?'myday':u.role==='gatekeeper'?'scan':'dashboard';}
-function switchTo(id,quiet){const u=USERS.find(x=>x.id===id),me=ME();if(!u||!me)return;if(id!==me.id&&!canImpersonate(me)){toast('Only the Owner or HR Admin can view as someone else.',{bad:true});render();return;}state.uid=id;state.view=homeFor(u);state.param=null;closeModal();render();window.scrollTo(0,0);if(!quiet)toast(u.name===ROLE_LBL[u.role]?`Now viewing as ${u.name}.`:`Now viewing as ${u.name} (${ROLE_LBL[u.role]}).`);}
 const ACT={
   nav:t=>{closeModal();go(t.dataset.v);},
   theme:()=>{const el=document.documentElement,cur=el.dataset.theme||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');el.dataset.theme=cur==='dark'?'light':'dark';},
@@ -1968,7 +1960,6 @@ const ACT={
     const h=t.dataset.id?HOLIDAYS.find(x=>x.id===t.dataset.id):{id:'h'+Date.now()};
     Object.assign(h,{name:n,from:f,to,yearly:$('#h-year').checked,offices:all?'all':sel});if(!t.dataset.id)HOLIDAYS.push(h);
     syncOt();closeModal();render();toast(`${n} saved. Totals recalculated.`);},
-  viewasuser:t=>switchTo(t.dataset.id),
   removeuser:t=>{const u=USERS.find(x=>x.id===t.dataset.id);confirmModal(`Remove <b>${esc(u.name)}</b> from the system? They will no longer be able to sign in.`,'Remove person','removeusergo',u.id,true);},
   removeusergo:t=>{USERS=USERS.filter(u=>u.id!==t.dataset.id);if(t.dataset.id===AUTH){dbSync();signOut('Your account was removed.');return;}if(state.uid===t.dataset.id)state.uid=AUTH;closeModal();state.view=homeFor(U());render();toast('Person removed.');},
   addperson:()=>{AP={role:'manager',emp:'',name:'',email:'',pw:'',offices:[],perms:Object.assign({},ROLE_DEF.manager)};addPersonModal();},
@@ -1987,7 +1978,7 @@ const ACT={
     const u={id:'u-'+Date.now().toString(36),email,role:p.role,name:e?e.name:p.name.trim(),empId:e?e.id:null,offices:p.role==='hr'?OFFICES.map(o=>o.id):e?[e.officeId]:p.offices.slice(),perms:Object.assign({},p.perms),salt,hash,created:TODAY};
     if(p.role==='employee')u.perms=Object.assign({},ROLE_DEF.employee);
     if(e){PERSONA.add(e.id);const k=e.id+'|'+TODAY,r=REC.get(k);if(r&&r.type!=='work'){REC.delete(k);}}
-    USERS.push(u);dbSync();closeModal();render();toast(`${u.name} added as ${ROLE_LBL[u.role]}. They sign in with ${email}.`,{action:{label:'View as',fn:()=>switchTo(u.id)}});},
+    USERS.push(u);dbSync();closeModal();render();toast(`${u.name} added as ${ROLE_LBL[u.role]}. They sign in with ${email}.`);},
   selfcheck:()=>{const rs=selfCheck(),ok=rs.every(r=>r.ok);modal(`<h2>Privacy and totals check</h2><div class="note ${ok?'ok':'bad'}">${ok?'All checks passed.':'Some checks failed.'}</div><div class="list">${rs.map(r=>`<div class="item" style="cursor:default"><span class="badge ${r.ok?'ok':'bad'}"><i>${r.ok?'✓':'✕'}</i>${r.ok?'Pass':'Fail'}</span><div class="grow">${esc(r.name)}<div class="small muted">${esc(r.detail)}</div></div></div>`).join('')}</div><button class="btn" data-act="close">Close</button>`);}
 };
 Object.assign(ACT,ACT5,ACT6,ACT_AUTH);
@@ -1996,7 +1987,6 @@ document.addEventListener('click',e=>{
   const t=e.target.closest('[data-act]');if(!t)return;const f=ACT[t.dataset.act];if(f){f(t,e);dbSync();}
 });
 const CHG={
-  viewas:t=>switchTo(t.value),
   demotime:t=>{state.demoTime=t.value;setDemoTime(t.value==='live'?null:+t.value);render();toast(t.value==='live'?'Demo time is back to the live clock. Today\'s marks were refreshed.':'Demo time set. Today\'s marks were refreshed to match, and the clock runs from here.');},
   dashdate:t=>{const v=t.value;if(!v||v>TODAY||!MONTHS.includes(v.slice(0,7))){toast('The demo has data for '+MONTHS.map(monthName).join(' and ')+' only.',{bad:true});render();return;}state.dash.date=v;render();},
   dashofficef:t=>{state.dash.office=t.value;state.dash.shown=25;renderEmpList();},
@@ -2010,7 +2000,7 @@ const CHG={
     u.role=v;u.perms=Object.assign({},ROLE_DEF[v]);if(v==='hr')u.offices=OFFICES.map(o=>o.id);else if(v==='manager'||v==='viewer'||v==='gatekeeper'){if(!u.offices.length||u.offices.length===OFFICES.length)u.offices=[OFFICES[0].id];}else if(u.empId)u.offices=[EMPMAP[u.empId].officeId];
     render();toast(`${u.name} is now ${ROLE_LBL[v]}. Permissions were set to the role defaults.`);},
   uoff:t=>{const u=USERS.find(x=>x.id===t.dataset.id),o=t.dataset.o;u.offices=t.checked?[...new Set([...u.offices,o])]:u.offices.filter(x=>x!==o);render();toast(`${u.name} can now see: ${userOffices(u)}.`);},
-  uperm:t=>{const u=USERS.find(x=>x.id===t.dataset.id),p=t.dataset.p;u.perms[p]=t.checked;render();const L={loc:'see location',ot:'see overtime',exp:'export',apr:'approve',scan:'scan badges'};toast(`${u.name} ${t.checked?'can now':'can no longer'} ${L[p]}.${u.id===state.uid?'':' Use View as to check.'}`);},
+  uperm:t=>{const u=USERS.find(x=>x.id===t.dataset.id),p=t.dataset.p;u.perms[p]=t.checked;render();const L={loc:'see location',ot:'see overtime',exp:'export',apr:'approve',scan:'scan badges'};toast(`${u.name} ${t.checked?'can now':'can no longer'} ${L[p]}.`);},
   holall:t=>{const on=t.checked;t.closest('label').classList.toggle('on',on);document.querySelectorAll('.h-o').forEach(x=>{x.disabled=on;if(on)x.checked=true;});},
   aprole:t=>{AP.role=t.value;AP.perms=Object.assign({},ROLE_DEF[t.value]);AP.emp='';if(t.value==='hr')AP.offices=OFFICES.map(o=>o.id);else AP.offices=[];addPersonModal();},
   apemp:t=>{AP.emp=t.value;},

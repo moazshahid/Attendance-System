@@ -4,7 +4,7 @@ Multi-office staff attendance app: check in and out with GPS or badge scans, app
 
 ## Signing in
 
-Open the site and sign in, or create an account with an employee number (for example `NEC-0042`). New accounts start as **Employee**; the Owner or HR Admin can change roles, offices and permissions on the **Access** page.
+Open the site and sign in, or create an account with an employee number (for example `NEC-0042`). New accounts start as **Employee**; the Owner or HR Admin can change roles, offices and permissions on the **Access** page. After signing in, each person only ever sees their own account and the pages their role allows; there is no way to switch to another user without signing out and signing in as them.
 
 ### Test accounts
 
@@ -12,8 +12,8 @@ All test accounts use the password **`Test@1234`**. The sign-in page also lists 
 
 | Role | Email | Sees |
 |---|---|---|
-| Owner | `owner@nec.test` | Everything in every office, can "View as" anyone |
-| HR Admin | `hr@nec.test` | All offices, Settings and Access, can "View as" anyone |
+| Owner | `owner@nec.test` | Everything in every office, manages access |
+| HR Admin | `hr@nec.test` | All offices, Settings and Access |
 | Office Manager | `manager.a@nec.test` | North Site + Warehouse: dashboard, scan, approvals, reports, badges |
 | Office Manager | `manager.b@nec.test` | South Site: dashboard, scan, approvals, reports, badges |
 | Supervisor | `supervisor@nec.test` | Own team in Workshop, view only, can scan |
