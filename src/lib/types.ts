@@ -1,7 +1,7 @@
 // Shared types. Dates are 'YYYY-MM-DD' in the company time zone; times of day are minutes
 // after that day's midnight (480 = 8:00 AM, 1500 = 1:00 AM the next morning).
 
-export type Role = 'owner' | 'hr' | 'staff';
+export type Role = 'owner' | 'admin' | 'supervisor' | 'reception';
 export type Perm = 'scan' | 'view' | 'edit' | 'workers' | 'export';
 
 export interface Profile {
@@ -23,10 +23,13 @@ export interface Settings {
 export interface Site { id: string; name: string; city: string; active: boolean; sort: number }
 
 export interface Worker {
-  id: number; code: string; name: string; siteId: string; trade: string;
+  id: number; code: string; name: string; siteId: string; trade: string; kind: 'worker' | 'employee';
   idNumber: string | null; phone: string | null; photoPath: string | null;
   status: 'active' | 'left'; joinedOn: string | null; leftOn: string | null; note: string | null;
 }
+
+/** Pay per hour (AED), normal and overtime. */
+export interface Rate { hourly: number; ot: number }
 
 export interface Holiday { id: string; name: string; from: string; to: string; yearly: boolean; sites: string[] | null }
 

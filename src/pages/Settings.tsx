@@ -1,8 +1,9 @@
-// Company settings: name, sites, working rules, holidays. Only the Owner and HR open this page.
+// Company settings: name, working rules, holidays. Only the Owner and admins open this page.
+// Sites are added and changed on the Site dashboard (SiteDialog below is shared with it).
 import { useState, type FormEvent } from 'react';
 import { Icon } from '../components/Icon';
 import { Confirm, useUI } from '../components/Overlay';
-import { Field, OptionChip, PageHead, Pill, Switch, errText } from '../components/ui';
+import { Field, OptionChip, PageHead, Switch, errText } from '../components/ui';
 import { deleteHoliday, saveHoliday, saveSettings, saveSite } from '../data/api';
 import { DEFAULT_RULES, db, useDb } from '../data/store';
 import { t, useLang } from '../i18n';
@@ -16,7 +17,6 @@ export default function Settings() {
       <PageHead title={t('nav_settings')} sub={t('settings_sub')} />
       <div className="stack">
         <CompanyCard />
-        <SitesCard />
         <HolidaysCard />
         <RulesCard />
       </div>
@@ -66,29 +66,7 @@ function CompanyCard() {
 }
 
 // ---------- sites ----------
-function SitesCard() {
-  const { openModal } = useUI();
-  const count = (id: string) => db.workers.filter((w) => w.siteId === id && w.status === 'active').length;
-  return (
-    <div className="card">
-      <div className="card-h">
-        <div><h2>{t('sites')}</h2><p className="small muted">{t('sites_sub')}</p></div>
-        <button className="btn sm" onClick={() => openModal(<SiteDialog />)}><Icon name="plus" />{t('add_site')}</button>
-      </div>
-      <div className="list">
-        {db.sites.map((s) => (
-          <button key={s.id} className={`item ${s.active ? '' : 'dim'}`} onClick={() => openModal(<SiteDialog s={s} />)}>
-            <span className="item-ic"><Icon name="site" /></span>
-            <div className="grow"><b>{s.name}</b><div className="small muted">{[s.city, t('workers_n', { n: count(s.id) })].filter(Boolean).join(' · ')}</div></div>
-            {s.active ? <Pill tone="ok" icon="✓">{t('open')}</Pill> : <Pill tone="neu" icon="–">{t('closed')}</Pill>}
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function SiteDialog({ s }: { s?: Site }) {
+export function SiteDialog({ s }: { s?: Site }) {
   const { closeModal, openModal, toast } = useUI();
   const [name, setName] = useState(s?.name ?? '');
   const [city, setCity] = useState(s?.city ?? '');

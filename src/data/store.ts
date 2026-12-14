@@ -1,7 +1,7 @@
 // In-memory copy of what the signed-in person may see. Row Level Security decides what
 // arrives from Supabase; src/data/api.ts loads and saves it.
 import { useSyncExternalStore } from 'react';
-import type { Att, Holiday, PersonStatus, Profile, Rules, Settings, Site, Worker } from '../lib/types';
+import type { Att, Holiday, PersonStatus, Profile, Rate, Rules, Settings, Site, Worker } from '../lib/types';
 
 export const DEFAULT_RULES: Rules = {
   shiftStart: 480, lateAfter: 495, normalMin: 480, breakMin: 60, autoBreakAfter: 300,
@@ -20,6 +20,10 @@ export const db = {
   workerMap: {} as Record<number, Worker>,
   holidays: [] as Holiday[],
   people: [] as Profile[],
+  /** Pay per hour, by worker id (Owner and admins only). */
+  rates: {} as Record<number, Rate>,
+  /** Employees who have a reception PIN (Owner and admins only). */
+  pins: new Set<number>(),
   peopleStatus: {} as Record<string, PersonStatus>,
   me: null as Profile | null,
   /** Attendance by month ('YYYY-MM'), each keyed 'workerId|date'. */
@@ -78,7 +82,7 @@ export function getAtt(w: number, d: string): Att | undefined {
 
 export function resetStore() {
   db.sites = []; db.siteMap = {}; db.workers = []; db.workerMap = {}; db.holidays = [];
-  db.people = []; db.peopleStatus = {}; db.me = null; db.months = new Map(); db.recent = new Map();
+  db.people = []; db.peopleStatus = {}; db.rates = {}; db.pins = new Set(); db.me = null; db.months = new Map(); db.recent = new Map();
   db.recentAt = 0; db.loaded = false; db.offline = false;
   bump();
 }

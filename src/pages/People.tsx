@@ -1,22 +1,20 @@
-// People who can sign in, and what each may do. Only the Owner and HR open this page.
+// People who can sign in, and their role. Only the Owner and admins open this page.
 // Access is given by email: an invitation email, an invite link to send on WhatsApp,
 // or a password set here.
 import { useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Confirm, useUI } from '../components/Overlay';
-import { Av, Empty, Field, OptionChip, PageHead, Pill, Switch, Tabs, errText } from '../components/ui';
+import { Av, Empty, Field, OptionChip, PageHead, Pill, Tabs, errText } from '../components/ui';
 import { invitePerson, loadPeople, removePerson, resendInvite, saveAccess, setPassword, setPersonActive, type AccessInput } from '../data/api';
 import { db, useDb } from '../data/store';
 import { getLang, t, useLang, type TKey } from '../i18n';
-import { PRESETS, presetOf, type Preset } from '../lib/access';
+import { GIVEN_ROLES, type GivenRole } from '../lib/access';
 import { nowMs } from '../lib/clock';
 import { ago } from '../lib/format';
-import type { Perm, Profile } from '../lib/types';
+import type { Profile } from '../lib/types';
 import { EMAIL_RE, pwProblem } from './auth/AuthLayout';
 
-const PERMS: Perm[] = ['scan', 'view', 'edit', 'workers', 'export'];
-const LEVELS: Preset[] = ['hr', 'manager', 'supervisor', 'guard', 'viewer', 'custom'];
 
 function newPassword() {
   const letters = 'abcdefghjkmnpqrstuvwxyz', digits = '23456789';
@@ -27,77 +25,52 @@ function newPassword() {
   return s[0].toUpperCase() + s.slice(1);
 }
 
-const levelLabel = (p: Preset) => t(('level_' + p) as TKey);
-function accessSummary(p: Profile): string {
-  if (p.role === 'owner') return t('level_owner');
-  return levelLabel(presetOf(p));
-}
+const accessSummary = (p: Profile) => t(('role_' + p.role) as TKey);
 function sitesSummary(p: Profile): string {
-  if (p.role !== 'staff' || p.allSites) return t('all_sites');
+  if (p.role === 'reception') return t('reception_only');
+  if (p.role !== 'supervisor') return t('all_sites');
   const names = p.sites.map((id) => db.siteMap[id]?.name).filter(Boolean);
   return names.length ? names.join(', ') : '—';
 }
 
 // ---------- choosing what someone may do ----------
-interface AccessState { level: Preset; allSites: boolean; sites: string[]; perms: Record<Perm, boolean> }
+interface AccessState { role: GivenRole; sites: string[] }
 const stateFrom = (p?: Profile): AccessState => {
-  if (!p) return { level: 'guard', allSites: false, sites: db.sites.length === 1 ? [db.sites[0].id] : [], perms: { ...PRESETS.guard } };
-  const level = presetOf(p);
-  return { level, allSites: p.allSites, sites: p.sites, perms: { scan: p.scan, view: p.view, edit: p.edit, workers: p.workers, export: p.export } };
+  if (!p || p.role === 'owner') return { role: 'supervisor', sites: db.sites.length === 1 ? [db.sites[0].id] : [] };
+  return { role: p.role, sites: p.sites };
 };
-const toInput = (a: AccessState): AccessInput => ({
-  role: a.level === 'hr' ? 'hr' : 'staff', allSites: a.level === 'hr' || a.allSites, sites: a.allSites ? [] : a.sites,
-  perms: a.level === 'hr' ? { scan: true, view: true, edit: true, workers: true, export: true } : a.perms,
-});
+const toInput = (a: AccessState): AccessInput => ({ role: a.role, sites: a.role === 'supervisor' ? a.sites : [] });
 function accessProblem(a: AccessState): string {
-  if (a.level === 'hr') return '';
-  if (!a.perms.scan && !a.perms.view && !a.perms.edit && !a.perms.workers && !a.perms.export) return t('err_no_permissions');
-  if (!a.allSites && a.sites.length === 0) return t('err_no_sites');
+  if (a.role === 'supervisor' && a.sites.length === 0) return t('err_no_sites');
   return '';
 }
 
 function AccessEditor({ a, set }: { a: AccessState; set: (a: AccessState) => void }) {
-  const pickLevel = (level: Preset) => set({ ...a, level, perms: level === 'hr' || level === 'custom' ? a.perms : { ...PRESETS[level] } });
-  const setPerm = (k: Perm, v: boolean) => {
-    const perms = { ...a.perms, [k]: v };
-    if (v && (k === 'edit' || k === 'workers' || k === 'export')) perms.view = true;
-    if (!v && k === 'view') { perms.edit = false; perms.workers = false; perms.export = false; }
-    set({ ...a, level: 'custom', perms });
-  };
   return (
     <div className="stack" style={{ gap: 12 }}>
       <div className="f"><span>{t('access_level')}</span>
-        <div className="levels" role="radiogroup" aria-label={t('access_level')}>
-          {LEVELS.map((l) => (
-            <label key={l} className={`level ${a.level === l ? 'on' : ''}`}>
-              <input type="radio" name="level" checked={a.level === l} onChange={() => pickLevel(l)} />
-              <b>{levelLabel(l)}</b><small>{t(('level_' + l + '_d') as TKey)}</small>
+        <div className="levels three" role="radiogroup" aria-label={t('access_level')}>
+          {GIVEN_ROLES.map((r) => (
+            <label key={r} className={`level ${a.role === r ? 'on' : ''}`}>
+              <input type="radio" name="role" checked={a.role === r} onChange={() => set({ ...a, role: r })} />
+              <b>{t(('role_' + r) as TKey)}</b><small>{t(('role_' + r + '_d') as TKey)}</small>
             </label>
           ))}
         </div>
       </div>
-      {a.level === 'custom' && (
-        <div className="f"><span>{t('what_can_they_do')}</span>
-          <div className="perm-list">
-            {PERMS.map((k) => <Switch key={k} checked={a.perms[k]} onChange={(v) => setPerm(k, v)} label={<><b>{t(('perm_' + k) as TKey)}</b> <small className="muted">{t(('perm_' + k + '_d') as TKey)}</small></>} />)}
+      {a.role === 'supervisor' && (
+        <div className="f"><span>{t('which_sites')}</span>
+          <div className="row" style={{ gap: 6 }}>
+            {db.sites.map((s) => (
+              <OptionChip key={s.id} checked={a.sites.includes(s.id)} onChange={(v) => set({ ...a, sites: v ? [...a.sites, s.id] : a.sites.filter((x) => x !== s.id) })}>
+                {s.name}{s.active ? '' : ` (${t('closed')})`}
+              </OptionChip>
+            ))}
           </div>
         </div>
       )}
-      {a.level !== 'hr' && (
-        <div className="f"><span>{t('which_sites')}</span>
-          <Switch checked={a.allSites} onChange={(v) => set({ ...a, allSites: v })} label={t('all_sites_incl_new')} />
-          {!a.allSites && (
-            <div className="row" style={{ gap: 6 }}>
-              {db.sites.map((s) => (
-                <OptionChip key={s.id} checked={a.sites.includes(s.id)} onChange={(v) => set({ ...a, sites: v ? [...a.sites, s.id] : a.sites.filter((x) => x !== s.id) })}>
-                  {s.name}{s.active ? '' : ` (${t('closed')})`}
-                </OptionChip>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {a.level === 'hr' && <div className="note">{t('hr_note')}</div>}
+      {a.role === 'admin' && <div className="note">{t('admin_note')}</div>}
+      {a.role === 'reception' && <div className="note">{t('reception_note')}</div>}
     </div>
   );
 }
@@ -303,17 +276,18 @@ function StatusPill({ p }: { p: Profile }) {
 export default function People() {
   useDb(); useLang();
   const { openModal, toast } = useUI();
-  const [f, setF] = useState<'all' | 'admin' | 'staff' | 'off'>('all');
+  const [f, setF] = useState<'all' | 'admin' | 'supervisor' | 'reception' | 'off'>('all');
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
   const refresh = async () => { setBusy(true); try { await loadPeople(); } catch (e) { toast(errText(e), { bad: true }); } finally { setBusy(false); } };
 
   const ql = q.trim().toLowerCase();
   const list = db.people
-    .filter((p) => (f === 'all' ? true : f === 'admin' ? p.role !== 'staff' && p.active : f === 'staff' ? p.role === 'staff' && p.active : !p.active))
+    .filter((p) => (f === 'all' ? true : f === 'off' ? !p.active : p.active && (f === 'admin' ? p.role === 'owner' || p.role === 'admin' : p.role === f)))
     .filter((p) => !ql || p.name.toLowerCase().includes(ql) || p.email.toLowerCase().includes(ql))
     .sort((a, b) => (a.role === 'owner' ? -1 : b.role === 'owner' ? 1 : 0) || Number(b.active) - Number(a.active) || a.name.localeCompare(b.name));
-  const counts = { admin: db.people.filter((p) => p.role !== 'staff' && p.active).length, staff: db.people.filter((p) => p.role === 'staff' && p.active).length, off: db.people.filter((p) => !p.active).length };
+  const cnt = (fn: (p: Profile) => boolean) => db.people.filter((p) => p.active && fn(p)).length;
+  const counts = { admin: cnt((p) => p.role === 'owner' || p.role === 'admin'), supervisor: cnt((p) => p.role === 'supervisor'), reception: cnt((p) => p.role === 'reception'), off: db.people.filter((p) => !p.active).length };
 
   return (
     <>
@@ -323,7 +297,7 @@ export default function People() {
       </PageHead>
       <div className="card">
         <div className="card-h">
-          <Tabs value={f} onChange={setF} label={t('filter')} options={[['all', `${t('all')} ${db.people.length}`], ['admin', `${t('owner_hr')} ${counts.admin}`], ['staff', `${t('staff')} ${counts.staff}`], ['off', `${t('access_off')} ${counts.off}`]]} />
+          <Tabs value={f} onChange={setF} label={t('filter')} options={[['all', `${t('all')} ${db.people.length}`], ['admin', `${t('owner_admins')} ${counts.admin}`], ['supervisor', `${t('supervisors')} ${counts.supervisor}`], ['reception', `${t('role_reception')} ${counts.reception}`], ['off', `${t('access_off')} ${counts.off}`]]} />
           <label className="srch"><Icon name="search" /><input type="search" placeholder={t('search_people')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_people')} /></label>
         </div>
         {list.length === 0 ? <Empty title={t('nothing_matches')} /> : (

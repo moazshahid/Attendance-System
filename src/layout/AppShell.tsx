@@ -11,15 +11,17 @@ import { queueCount, startAutoSync, useOnline, usePending } from '../lib/offline
 import { toggleTheme, useTheme } from '../lib/theme';
 import type { Profile } from '../lib/types';
 
-const ADMIN_VIEWS: View[] = ['people', 'settings'];
+// Menu groups for the Owner and admins. Supervisors and reception get one short list.
+const GROUPS: [label: TKey, views: View[]][] = [['grp_workers', ['workers', 'scan']], ['grp_office', ['employees', 'reception']], ['grp_company', ['sites', 'people', 'settings']]];
 const navLabel = (v: View) => t(('nav_' + v) as TKey);
 
 /** Which menu item a path belongs to, and the title shown in the top bar. */
 function where(path: string): { v: View | null; title: string; icon: string } {
-  if (path.startsWith('/workers/')) return { v: 'workers', title: t('worker'), icon: 'user' };
+  if (path.startsWith('/workers/')) return { v: isAdmin(db.me) ? 'workers' : 'sites', title: t('worker'), icon: 'user' };
+  if (path.startsWith('/employees/')) return { v: 'employees', title: t('employee'), icon: 'user' };
   if (path.startsWith('/cards')) return { v: 'workers', title: t('nav_cards'), icon: 'card' };
-  const v = (['today', 'scan', 'workers', 'reports', 'people', 'settings'] as View[]).find((x) => path.startsWith('/' + x)) ?? null;
-  const icons: Record<View, string> = { today: 'dash', scan: 'scan', workers: 'users', reports: 'rep', people: 'acc', settings: 'set' };
+  const v = (['workers', 'scan', 'employees', 'reception', 'sites', 'people', 'settings'] as View[]).find((x) => path.startsWith('/' + x)) ?? null;
+  const icons: Record<View, string> = { workers: 'users', scan: 'scan', employees: 'user', reception: 'desk', sites: 'site', people: 'acc', settings: 'set' };
   return { v, title: v ? navLabel(v) : '', icon: v ? icons[v] : 'dash' };
 }
 
@@ -97,7 +99,7 @@ function Sidebar({ me, items, cur, onClose }: { me: Profile; items: NavItem[]; c
   const nav = useNavigate();
   const out = useSignOut();
   const pend = usePending(has(me, 'scan') ? me.id : null);
-  const mainNav = items.filter((n) => !ADMIN_VIEWS.includes(n.v)), admNav = items.filter((n) => ADMIN_VIEWS.includes(n.v));
+  const grouped = isAdmin(me);
   const btn = (n: NavItem) => (
     <button key={n.v} onClick={() => { nav(n.path); onClose(); }} aria-current={n.v === cur ? 'page' : undefined}>
       <Icon name={n.icon} /><span>{navLabel(n.v)}</span>
@@ -108,8 +110,9 @@ function Sidebar({ me, items, cur, onClose }: { me: Profile; items: NavItem[]; c
     <nav className="side" aria-label={t('menu')}>
       <Brand />
       <div className="sb-scroll">
-        <div className="sb-label">{t('menu')}</div><div className="sb-nav">{mainNav.map(btn)}</div>
-        {admNav.length > 0 && <><div className="sb-label">{t('manage')}</div><div className="sb-nav">{admNav.map(btn)}</div></>}
+        {grouped ? GROUPS.map(([label, views]) => (
+          <div key={label}><div className="sb-label">{t(label)}</div><div className="sb-nav">{items.filter((n) => views.includes(n.v)).map(btn)}</div></div>
+        )) : <><div className="sb-label">{t('menu')}</div><div className="sb-nav">{items.map(btn)}</div></>}
       </div>
       <div className="sb-foot">
         <div className="sb-me"><Av seed={me.id} name={me.name} /><div style={{ minWidth: 0 }}><b>{me.name}</b><small className="sb-mail" dir="ltr">{me.email}</small><small>{roleLabel(me)}</small></div></div>
@@ -138,7 +141,6 @@ function TopBar({ me, title, icon, onMenu }: { me: Profile; title: string; icon:
       {n > 0 && (
         <Link className="btn ghost sm pendbtn" to="/scan" title={t('waiting_to_send')}><Icon name="refresh" /><span className="num">{n}</span><span className="hide-s">{t('waiting_to_send')}</span></Link>
       )}
-      {isAdmin(me) && <Link className="btn ghost sm hide-s" to="/reports"><Icon name="export" /><span>{t('export')}</span></Link>}
       <AccountMenu me={me} />
     </header>
   );

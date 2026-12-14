@@ -1,9 +1,15 @@
 // What the signed-in person may do, in the browser. This only decides what the screens show;
-// the database enforces the same rules (supabase/migrations/*_access.sql).
+// the database enforces the same rules (supabase/migrations/*_access.sql and *_roles_employees_pay.sql).
+//
+//   owner, admin  everything
+//   supervisor    their own sites: scan workers, see attendance, fix a missed day
+//   reception     only the employee sign-in screen
 import { db } from '../data/store';
 import type { Perm, Profile, Site, Worker } from './types';
 
-export const isAdmin = (u: Profile | null | undefined) => !!u && u.active && (u.role === 'owner' || u.role === 'hr');
+export const isAdmin = (u: Profile | null | undefined) => !!u && u.active && (u.role === 'owner' || u.role === 'admin');
+export const isSupervisor = (u: Profile | null | undefined) => !!u && u.active && u.role === 'supervisor';
+export const isReception = (u: Profile | null | undefined) => !!u && u.active && u.role === 'reception';
 
 export function has(u: Profile | null | undefined, p: Perm): boolean {
   if (!u || !u.active) return false;
@@ -25,40 +31,42 @@ export const sitesListFor = (u: Profile | null | undefined, p: Perm | 'any'): Si
 };
 export const canOnSite = (u: Profile | null | undefined, p: Perm, siteId: string | null | undefined) =>
   !!siteId && sitesFor(u, p).includes(siteId);
-export const canOnWorker = (u: Profile | null | undefined, p: Perm, w: Worker) => canOnSite(u, p, w.siteId);
+export const canOnWorker = (u: Profile | null | undefined, p: Perm, w: Worker) =>
+  canOnSite(u, p, w.siteId) && (w.kind === 'worker' || isAdmin(u));
 
-/** Workers this person can see (on sites where they can view or scan). */
+/** Workers (not office employees) this person can see. */
 export function visibleWorkers(u: Profile | null | undefined): Worker[] {
   const ids = new Set(sitesFor(u, 'any'));
-  return db.workers.filter((w) => ids.has(w.siteId));
+  return db.workers.filter((w) => w.kind === 'worker' && ids.has(w.siteId));
 }
 
-export type View = 'today' | 'workers' | 'scan' | 'reports' | 'people' | 'settings';
+export type View = 'workers' | 'scan' | 'employees' | 'reception' | 'sites' | 'people' | 'settings';
 export interface NavItem { v: View; path: string; icon: string }
 
 export function navFor(u: Profile | null | undefined): NavItem[] {
-  const n: NavItem[] = [];
-  if (has(u, 'view')) n.push({ v: 'today', path: '/today', icon: 'dash' });
-  if (has(u, 'scan')) n.push({ v: 'scan', path: '/scan', icon: 'scan' });
-  if (has(u, 'view')) n.push({ v: 'workers', path: '/workers', icon: 'users' });
-  if (has(u, 'view')) n.push({ v: 'reports', path: '/reports', icon: 'rep' });
-  if (isAdmin(u)) n.push({ v: 'people', path: '/people', icon: 'acc' }, { v: 'settings', path: '/settings', icon: 'set' });
-  return n;
-}
-export const homePath = (u: Profile | null | undefined) => navFor(u)[0]?.path ?? '/today';
-
-/** The ready-made access levels shown when giving someone access. */
-export type Preset = 'hr' | 'manager' | 'supervisor' | 'guard' | 'viewer' | 'custom';
-export const PRESETS: Record<'manager' | 'supervisor' | 'guard' | 'viewer', Record<Perm, boolean>> = {
-  manager: { scan: true, view: true, edit: true, workers: true, export: true },
-  supervisor: { scan: true, view: true, edit: false, workers: false, export: false },
-  guard: { scan: true, view: false, edit: false, workers: false, export: false },
-  viewer: { scan: false, view: true, edit: false, workers: false, export: false },
-};
-export function presetOf(p: Pick<Profile, 'role' | Perm>): Preset {
-  if (p.role === 'owner' || p.role === 'hr') return 'hr';
-  for (const [k, v] of Object.entries(PRESETS)) {
-    if ((Object.keys(v) as Perm[]).every((x) => !!p[x] === v[x])) return k as Preset;
+  if (!u || !u.active) return [];
+  if (isAdmin(u)) {
+    return [
+      { v: 'workers', path: '/workers', icon: 'users' },
+      { v: 'scan', path: '/scan', icon: 'scan' },
+      { v: 'employees', path: '/employees', icon: 'user' },
+      { v: 'reception', path: '/reception', icon: 'desk' },
+      { v: 'sites', path: '/sites', icon: 'site' },
+      { v: 'people', path: '/people', icon: 'acc' },
+      { v: 'settings', path: '/settings', icon: 'set' },
+    ];
   }
-  return 'custom';
+  if (u.role === 'supervisor') {
+    return [
+      { v: 'sites', path: '/sites', icon: 'site' },
+      { v: 'scan', path: '/scan', icon: 'scan' },
+    ];
+  }
+  if (u.role === 'reception') return [{ v: 'reception', path: '/reception', icon: 'desk' }];
+  return [];
 }
+export const homePath = (u: Profile | null | undefined) => navFor(u)[0]?.path ?? '/signin';
+
+/** The roles that can be given from "People & access" (there is only one Owner). */
+export const GIVEN_ROLES = ['admin', 'supervisor', 'reception'] as const;
+export type GivenRole = (typeof GIVEN_ROLES)[number];

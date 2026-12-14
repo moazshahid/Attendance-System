@@ -1,15 +1,19 @@
-// One worker: details, card, and the month's attendance (with corrections and their history).
+// One worker or office employee: details, card or PIN, pay (Owner and admins), and the
+// month's attendance with corrections and their history. Supervisors use it to fix a missed day.
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
 import { Confirm, useUI } from '../components/Overlay';
 import { WorkerForm } from '../components/WorkerForm';
+import { PinDialog } from '../components/PinDialog';
+import { RateInput } from './Dashboard';
 import { Denied, Empty, Loading, MonthPicker, OptionChip, PageHead, Pill, StatCard, StatusBadge, WorkerPhoto, errText, siteName, Field } from '../components/ui';
 import { deleteWorker, editDay, fetchScans, loadWorkerMonth, reissueCard, updateWorker } from '../data/api';
 import { db, useDb } from '../data/store';
 import { t, useLang, type TKey } from '../i18n';
 import { canOnWorker, has, isAdmin } from '../lib/access';
+import { money, payFor } from '../lib/pay';
 import { atDayMin, minAt, minOfDay, nowMs, thisMonth, today } from '../lib/clock';
 import { downloadCSV, downloadWorkbook, fileSafe, type Cell } from '../lib/exports';
 import { fmtDate, fmtDateLong, fmtHM, fmtT, fromMin, toMin, ago } from '../lib/format';
@@ -45,12 +49,15 @@ export default function WorkerPage() {
     if (w && focusDay && !busy && canOnWorker(me, 'edit', w)) { openEdit(calcDay(w, focusDay)); nav('.', { replace: true, state: null }); }
   }, [busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!w) return <><PageHead title={t('worker')} back={<BackLink />} /><Empty card title={t('worker_not_found')}>{t('worker_not_found_body')}</Empty></>;
+  if (!w) return <><PageHead title={t('worker')} back={<BackLink to={isAdmin(me) ? '/workers' : '/sites'} />} /><Empty card title={t('worker_not_found')}>{t('worker_not_found_body')}</Empty></>;
   if (!canOnWorker(me, 'view', w)) return <Denied />;
 
   const canEdit = canOnWorker(me, 'edit', w);
   const canManage = canOnWorker(me, 'workers', w);
   const canExport = has(me, 'export');
+  const emp = w.kind === 'employee';
+  const admin = isAdmin(me);
+  const back = emp ? '/employees' : admin ? '/workers' : '/sites';
   const sh = sheet(w, ym);
   const x = sh.t;
   const T = today();
@@ -78,7 +85,7 @@ export default function WorkerPage() {
   const remove = () => openModal(
     <Confirm bad title={t('delete_worker_title')} label={t('delete_forever')} text={t('delete_worker_body', { name: w.name })}
       onYes={async () => {
-        try { await deleteWorker(w.id); closeModal(); toast(t('worker_deleted')); nav('/workers', { replace: true }); }
+        try { await deleteWorker(w.id); closeModal(); toast(t('worker_deleted')); nav(back, { replace: true }); }
         catch (e) { toast(errText(e), { bad: true }); }
       }} />,
   );
@@ -97,8 +104,9 @@ export default function WorkerPage() {
 
   return (
     <>
-      <PageHead back={<BackLink />} title={w.name} sub={<span dir="ltr" className="num">{w.code}</span>}>
-        {canManage && w.status === 'active' && <Link className="btn ghost sm" to={`/cards?ids=${w.id}`}><Icon name="print" />{t('print_card')}</Link>}
+      <PageHead back={<BackLink to={back} />} title={w.name} sub={<span dir="ltr" className="num">{w.code}</span>}>
+        {canManage && emp && w.status === 'active' && <button className="btn ghost sm" onClick={() => openModal(<PinDialog w={w} />)}><Icon name="key" />{db.pins.has(w.id) ? t('change_pin') : t('set_pin')}</button>}
+        {canManage && !emp && w.status === 'active' && <Link className="btn ghost sm" to={`/cards?ids=${w.id}`}><Icon name="print" />{t('print_card')}</Link>}
         {canManage && <button className="btn sm" onClick={edit}><Icon name="edit" />{t('edit')}</button>}
       </PageHead>
 
@@ -121,13 +129,14 @@ export default function WorkerPage() {
           </dl>
           {canManage && (
             <div className="wp-actions">
-              {w.status === 'active' && <button className="btn ghost sm" onClick={replaceCard}><Icon name="card" />{t('replace_card')}</button>}
+              {w.status === 'active' && !emp && <button className="btn ghost sm" onClick={replaceCard}><Icon name="card" />{t('replace_card')}</button>}
               {w.status === 'active'
                 ? <button className="btn soft-bad sm" onClick={() => setLeft(true)}>{t('mark_left')}</button>
                 : <button className="btn ghost sm" onClick={() => setLeft(false)}>{t('rehire')}</button>}
               {isAdmin(me) && <button className="btn soft-bad sm" onClick={remove}><Icon name="trash" />{t('delete')}</button>}
             </div>
           )}
+          {admin && <PayBox w={w} x={x} />}
         </div>
 
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>
@@ -201,8 +210,28 @@ export default function WorkerPage() {
   );
 }
 
-function BackLink() {
-  return <Link className="backlink" to="/workers"><Icon name="back" className="flip-i" />{t('nav_workers')}</Link>;
+function BackLink({ to }: { to: string }) {
+  const label = to === '/employees' ? t('nav_employees') : to === '/sites' ? t('nav_sites') : t('nav_workers');
+  return <Link className="backlink" to={to}><Icon name="back" className="flip-i" />{label}</Link>;
+}
+
+/** Hourly rates and this month's pay (Owner and admins). */
+function PayBox({ w, x }: { w: Worker; x: { normal: number; ot: number } }) {
+  const p = payFor(w, x);
+  return (
+    <div className="paybox">
+      <div className="row between"><b>{t('pay')}</b><small className="muted">{t('currency_per_hour')}</small></div>
+      <div className="fl">
+        <label className="f"><span>{t('rate_hourly')}</span><RateInput w={w} field="hourly" big /></label>
+        <label className="f"><span>{t('rate_ot')}</span><RateInput w={w} field="ot" big /></label>
+      </div>
+      <dl className="kv">
+        <dt>{t('pay_normal')}</dt><dd className="num" dir="ltr">{p.normalH} h × {money(p.rate.hourly)} = {money(p.normal)}</dd>
+        <dt>{t('pay_ot')}</dt><dd className="num" dir="ltr">{p.otH} h × {money(p.rate.ot)} = {money(p.ot)}</dd>
+        <dt><b>{t('pay_total')}</b></dt><dd className="num"><b>{t('currency')} {money(p.total)}</b></dd>
+      </dl>
+    </div>
+  );
 }
 
 /** "Worked 7:02 AM – 5:10 PM" / "Leave (sick)" / "Absent" / "Nothing" for a history entry. */
