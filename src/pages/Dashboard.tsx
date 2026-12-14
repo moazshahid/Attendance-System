@@ -4,7 +4,9 @@
 import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
+import { DayChart, dayCounts } from '../components/DayChart';
 import { Icon } from '../components/Icon';
+import { TimeText } from '../components/Punch';
 import { useUI } from '../components/Overlay';
 import { PinDialog } from '../components/PinDialog';
 import { WorkerForm } from '../components/WorkerForm';
@@ -97,6 +99,11 @@ export default function Dashboard({ kind }: { kind: Kind }) {
   const expected = todays.filter((r) => !OFF.includes(r.c!.status)).length;
   const late = todays.filter((r) => r.c!.inMin != null && r.c!.late).length;
 
+  const days = dayCounts(list.map((r) => r.s), ym, T);
+  const punches = todays.filter((r) => r.c!.inMin != null)
+    .sort((a, b) => Math.max(b.c!.inMin!, b.c!.outMin ?? -1) - Math.max(a.c!.inMin!, a.c!.outMin ?? -1)).slice(0, 8);
+  const topOt = list.filter((r) => r.s.t.ot > 0).sort((a, b) => b.s.t.ot - a.s.t.ot).slice(0, 8);
+
   const selectable = list.filter((r) => r.w.status === 'active').map((r) => r.w.id);
   const allSel = selectable.length > 0 && selectable.every((id) => sel.has(id));
   const toggle = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
@@ -112,7 +119,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
 
   const th = (k: SortKey, label: string, cls = 'r') => (
     <th className={`sortable ${cls}`} onClick={() => setSort({ k, desc: sort.k === k ? !sort.desc : k !== 'name' })} aria-sort={sort.k === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
-      {label}{sort.k === k ? (sort.desc ? ' ↓' : ' ↑') : ''}
+      {label}{sort.k === k && <Icon name="chev" className={`sort-i ${sort.desc ? '' : 'up'}`} />}
     </th>
   );
 
@@ -159,13 +166,53 @@ export default function Dashboard({ kind }: { kind: Kind }) {
 
       {err && <div className="note bad" role="alert" style={{ marginBottom: 14 }}>{err}</div>}
 
-      <div className="sgrid" style={{ marginBottom: 14 }}>
+      <div className="sgrid">
         {current
           ? <StatCard label={isW ? t('on_site_now') : t('in_office_now')} n={here} icon={isW ? 'site' : 'desk'} tone="ok" sub={t('arrived_late', { n: arrived, late })} pct={expected ? (arrived / expected) * 100 : 0} />
           : <StatCard label={t('days_present')} n={num(sum.days)} icon="check" tone="ok" sub={t('people_n', { n: list.length })} />}
         <StatCard label={t('hours_month')} n={fmtH(sum.total)} icon="clock" sub={t('normal_ot_split', { normal: fmtH(sum.normal), ot: fmtH(sum.ot) })} />
         <StatCard label={t('overtime')} n={`${fmtH(sum.ot)} h`} icon="rep" tone="warn" sub={t('people_with_ot', { n: sum.withOt })} />
         <StatCard label={t('pay_month')} n={money(sum.pay)} icon="money" sub={sum.noRate ? t('n_without_rate', { n: sum.noRate }) : `${t('currency')} · ${t('normal_plus_ot')}`} tone={sum.noRate ? 'warn' : undefined} />
+      </div>
+
+      <div className="dg2">
+        <section className="card">
+          <div className="card-h"><div><h2>{t('by_day_title')}</h2><p>{t('by_day_sub', { month: monthName(ym) })}</p></div></div>
+          {monthData ? <DayChart days={days} today={T} /> : <Loading />}
+        </section>
+        <section className="card">
+          {current ? <>
+            <div className="card-h"><div><h2>{t('punch_log')}</h2><p>{t('punch_log_sub')}</p></div><span className="live">{t('live')}</span></div>
+            {punches.length === 0 ? <Empty title={t('no_punches_yet')} /> : (
+              <div className="plog" role="list">
+                <div className="plog-h" aria-hidden="true"><span /><span>{isW ? t('worker') : t('employee')}</span><span>{t('in')}</span><span>{t('out')}</span></div>
+                {punches.map(({ w, c }) => (
+                  <button key={w.id} type="button" role="listitem" className="plog-r" onClick={() => nav(`${base}/${w.id}`, { state: { ym } })}>
+                    <WorkerPhoto w={w} size={34} />
+                    <span className="wl-n"><b>{w.name}</b><small>{[w.code, w.trade].filter(Boolean).join(' · ')}</small></span>
+                    <span className={`pt ${c!.late ? 'late' : ''}`}><TimeText min={c!.inMin} /></span>
+                    <span className={`pt ${c!.onsite || c!.outMin == null ? 'none' : ''}`}>{c!.onsite || c!.outMin == null ? '—' : <TimeText min={c!.outMin} />}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </> : <>
+            <div className="card-h"><div><h2>{t('most_ot')}</h2><p>{t('most_ot_sub', { month: monthName(ym) })}</p></div></div>
+            {topOt.length === 0 ? <Empty title={t('no_ot_yet')} /> : (
+              <div className="plog" role="list">
+                <div className="plog-h" aria-hidden="true"><span /><span>{isW ? t('worker') : t('employee')}</span><span>{t('normal_h')}</span><span>{t('overtime_h')}</span></div>
+                {topOt.map(({ w, s: sh }) => (
+                  <button key={w.id} type="button" role="listitem" className="plog-r" onClick={() => nav(`${base}/${w.id}`, { state: { ym } })}>
+                    <WorkerPhoto w={w} size={34} />
+                    <span className="wl-n"><b>{w.name}</b><small>{[w.code, w.trade].filter(Boolean).join(' · ')}</small></span>
+                    <span className="pt">{fmtH(sh.t.normal)}</span>
+                    <span className="pt late">{fmtH(sh.t.ot)}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </>}
+        </section>
       </div>
 
       <div className="card">
@@ -208,7 +255,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
                       {isW && <td className="ck" onClick={(e) => e.stopPropagation()}>{w.status === 'active' && <input type="checkbox" checked={sel.has(w.id)} onChange={() => toggle(w.id)} aria-label={t('select_name', { name: w.name })} />}</td>}
                       <td><div className="wcell"><WorkerPhoto w={w} size={34} /><div style={{ minWidth: 0 }}><b>{w.name}</b><small>{[w.code, w.trade, isW && site === 'all' ? siteName(w.siteId, db.siteMap) : ''].filter(Boolean).join(' · ')}</small></div></div></td>
                       {current && <td className="nowrap">{c ? <><StatusBadge st={c.status} />{c.inMin != null && <small className="muted num"> {fmtT(c.inMin)}</small>}</> : w.status === 'left' ? <Pill tone="neu" icon="–">{t('left')}</Pill> : null}</td>}
-                      <td className="r num">{s.t.present}{s.t.absent ? <small className="bad-t"> / {s.t.absent}✕</small> : null}</td>
+                      <td className="r num">{s.t.present}{s.t.absent ? <small className="bad-t">{t('n_absent_short', { n: s.t.absent })}</small> : null}</td>
                       <td className="r num">{fmtH(s.t.normal, true)}</td>
                       <td className="r num">{fmtH(s.t.ot, true)}</td>
                       <td className="r" onClick={(e) => e.stopPropagation()}><RateInput w={w} field="hourly" /></td>

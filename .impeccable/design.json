@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-15T00:15:00Z",
+  "title": "Design System: NEC Site Attendance",
+  "extensions": {
+    "colorMeta": {
+      "rule-blue": { "role": "primary", "displayName": "Rule blue", "canonical": "#1d4f86", "tonalRamp": ["#0b1e33", "#122e4f", "#1d4f86", "#3a6ea6", "#6390c0", "#8ab6ec", "#c3d8f2", "#eaf1fa"] },
+      "rack": { "role": "secondary", "displayName": "Rack navy", "canonical": "#13202e", "tonalRamp": ["#080b0b", "#13202e", "#1b2b3c", "#2a3b4e", "#4a5d72", "#93a4b6", "#d3dce6", "#eef2f6"] },
+      "in-green": { "role": "status", "displayName": "In green", "canonical": "#17703f", "tonalRamp": ["#0a2a18", "#104a2a", "#17703f", "#2a8f55", "#4bab72", "#62cc8f", "#b5e6c8", "#e7f6ed"] },
+      "late-amber": { "role": "status", "displayName": "Late amber", "canonical": "#8a5300", "tonalRamp": ["#2e1c00", "#5a3600", "#8a5300", "#c48010", "#d99a2b", "#e9b257", "#f4dcae", "#fbf1df"] },
+      "absent-red": { "role": "status", "displayName": "Absent red", "canonical": "#b3261e", "tonalRamp": ["#33090a", "#6e1612", "#b3261e", "#e0544b", "#f06e63", "#ff8b80", "#ffc9c3", "#fdecea"] },
+      "out-violet": { "role": "status", "displayName": "Out violet", "canonical": "#5a3d9e", "tonalRamp": ["#1d1236", "#3a2766", "#5a3d9e", "#7a5fc0", "#9a82dc", "#bba6f2", "#ddd2f8", "#f3effd"] },
+      "card-stock": { "role": "neutral", "displayName": "Card stock", "canonical": "#fbfbf8" },
+      "rack-wall": { "role": "neutral", "displayName": "Rack wall", "canonical": "#e4e7e1" }
+    },
+    "typographyMeta": {
+      "page-title": { "displayName": "Page title", "purpose": "One per page." },
+      "label-caps": { "displayName": "Caps label", "purpose": "Table headers, totals labels, stamps, menu groups." },
+      "total": { "displayName": "Total", "purpose": "Numbers in the totals strip and site cards." },
+      "punch": { "displayName": "Punch", "purpose": "Times printed by the clock, 1.3rem and up." }
+    },
+    "shadows": [
+      { "name": "paper-edge", "value": "0 1px 0 rgba(20,26,23,.06)", "purpose": "Every card on the wall." },
+      { "name": "lifted", "value": "0 1px 0 rgba(20,26,23,.06), 0 12px 24px -18px rgba(20,26,23,.5)", "purpose": "Hovered site and kiosk cards." },
+      { "name": "overlay", "value": "0 2px 4px rgba(10,16,13,.08), 0 18px 44px -12px rgba(10,16,13,.32)", "purpose": "Menus, dialogs, toasts, sign-in clock." }
+    ],
+    "motion": [
+      { "name": "ease-smooth-out", "value": "cubic-bezier(.22,1,.36,1)", "purpose": "Every open, slide and position change." },
+      { "name": "duration-quick", "value": "150ms", "purpose": "Hover colours, closes." },
+      { "name": "duration-fast", "value": "250ms", "purpose": "Menus, dialogs, tabs slip, page enter." },
+      { "name": "duration-medium", "value": "350ms", "purpose": "Toasts, phone sheet." },
+      { "name": "punch", "value": "GSAP expo.out 0.34s; scale 1.45→1, blur 6→0, rotate -4→0; card y 0→3→0", "purpose": "A recorded time landing." },
+      { "name": "rack-slip", "value": "GSAP expo.out 0.36s", "purpose": "Current menu item slip." }
+    ],
+    "breakpoints": [
+      { "name": "phone", "value": "600px" },
+      { "name": "tablet", "value": "760px" },
+      { "name": "laptop", "value": "900px" },
+      { "name": "wide", "value": "1100px" }
+    ]
+  },
+  "components": [
+    { "name": "Primary Button", "kind": "button", "refersTo": "button-primary", "description": "Main action of a page or dialog.",
+      "html": "<button class=\"ds-btn\">Add worker</button>",
+      "css": ".ds-btn{min-height:42px;padding:0 16px;border-radius:7px;border:1px solid #1d4f86;background:#1d4f86;color:#fff;font:650 .9rem Archivo,system-ui,sans-serif;box-shadow:0 1px 0 #10304f,inset 0 1px 0 rgba(255,255,255,.12);cursor:pointer;transition:background .15s}.ds-btn:hover{background:#19446f}.ds-btn:active{transform:translateY(1px);box-shadow:inset 0 2px 3px rgba(0,0,0,.18)}.ds-btn:focus-visible{outline:2px solid #1d4f86;outline-offset:2px}" },
+    { "name": "Ghost Button", "kind": "button", "refersTo": "button-ghost", "description": "Secondary actions such as exports.",
+      "html": "<button class=\"ds-ghost\">Excel</button>",
+      "css": ".ds-ghost{min-height:42px;padding:0 16px;border-radius:7px;border:1px solid #b8c0b5;background:#fbfbf8;color:#141a17;font:550 .9rem Archivo,system-ui,sans-serif;cursor:pointer}.ds-ghost:hover{border-color:#4b5650}.ds-ghost:active{transform:translateY(1px)}.ds-ghost:focus-visible{outline:2px solid #1d4f86;outline-offset:2px}" },
+    { "name": "Input", "kind": "input", "refersTo": "input", "description": "Text, search and number fields.",
+      "html": "<input class=\"ds-in\" placeholder=\"Search workers\">",
+      "css": ".ds-in{min-height:42px;border-radius:6px;border:1px solid #b8c0b5;background:#fbfbf8;padding:0 12px;font:400 15px Archivo,system-ui,sans-serif;color:#141a17}.ds-in:hover{border-color:#4b5650}.ds-in:focus-visible,.ds-in:focus{outline:none;border-color:#1d4f86;box-shadow:0 0 0 3px rgba(29,79,134,.09)}" },
+    { "name": "Stamp", "kind": "chip", "refersTo": "stamp-in", "description": "Status word in ink, always with a word.",
+      "html": "<span class=\"ds-stamp\">Present</span>",
+      "css": ".ds-stamp{display:inline-flex;align-items:center;gap:6px;border-radius:4px;padding:1px 7px;font:800 .7rem/1.55 Archivo,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#17703f;background:rgba(23,112,63,.1);border:1.5px solid rgba(23,112,63,.5)}.ds-stamp::before{content:\"\";width:6px;height:6px;border-radius:1px;background:currentColor}" },
+    { "name": "Ruled Card", "kind": "card", "refersTo": "card", "description": "Every panel: card stock with a double rule under the heading.",
+      "html": "<section class=\"ds-card\"><div class=\"ds-card-h\"><h2>Attendance by day</h2></div><p>Card body</p></section>",
+      "css": ".ds-card{background:#fbfbf8;border:1px solid #d4d9d0;border-radius:8px;padding:20px;box-shadow:0 1px 0 rgba(20,26,23,.06);font:400 15px Archivo,sans-serif;color:#141a17}.ds-card-h{padding-bottom:12px;margin-bottom:14px;border-bottom:3px double #b8c0b5}.ds-card-h h2{margin:0;font-size:1rem;font-weight:700}" },
+    { "name": "Rack Menu", "kind": "nav", "refersTo": "rack-nav", "description": "Menu column with the pulled-out slip on the current item.",
+      "html": "<nav class=\"ds-rack\"><a class=\"ds-on\">Workers Dashboard</a><a>Workers Sign Ins</a><a>Site Dashboard</a></nav>",
+      "css": ".ds-rack{display:flex;flex-direction:column;gap:2px;width:256px;padding:16px 12px;background:#13202e;font:550 .9rem Archivo,sans-serif}.ds-rack a{display:flex;align-items:center;min-height:40px;padding:0 12px;border-radius:6px;color:#d3dce6;cursor:pointer}.ds-rack a:hover{background:rgba(255,255,255,.06);color:#fff}.ds-rack a:focus-visible{outline:2px solid #8ab6ec;outline-offset:2px}.ds-rack .ds-on{background:#fbfbf8;color:#141a17;font-weight:700}" },
+    { "name": "Punch", "kind": "custom", "description": "A time printed by the clock.",
+      "html": "<span class=\"ds-punch\">8:02<small>AM</small></span>",
+      "css": ".ds-punch{font:800 2.6rem/1 Doto,monospace;letter-spacing:.02em;color:#17703f;white-space:nowrap}.ds-punch small{font:800 .36em Archivo,sans-serif;margin-left:.3em;vertical-align:.15em}" }
+  ],
+  "narrative": {
+    "northStar": "The time-card rack",
+    "overview": "Every person's day is a time card: punched in, punched out, totals at the foot. The app is the rack of cards by the clock.",
+    "keyCharacteristics": ["Ink-navy rack menu with a sliding slip", "Card stock panels with double rules", "Dot-matrix punched times", "One ink, one meaning"],
+    "rules": [
+      { "name": "One ink, one meaning", "body": "Status inks never decorate and always come with a word.", "section": "colors" },
+      { "name": "Only the clock prints in dots", "body": "Doto is for recorded or live times only, at 1.3rem and up.", "section": "typography" },
+      { "name": "Paper sits flat", "body": "Cards carry a border and a printed edge; only lifted cards and overlays cast a drop.", "section": "elevation" }
+    ],
+    "dos": ["Do keep motion to state changes with the shared tokens.", "Do print recorded times with the punch."],
+    "donts": ["Don't add kicker labels above headings.", "Don't use glyphs as icons.", "Don't use bounce easing."]
+  }
+}

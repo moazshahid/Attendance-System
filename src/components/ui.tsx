@@ -1,5 +1,5 @@
 // Small pieces shared by every page.
-import type { CSSProperties, ReactNode } from 'react';
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { AppError } from '../data/api';
 import { db } from '../data/store';
 import { getLang, t, type TKey } from '../i18n';
@@ -21,18 +21,17 @@ export function errText(e: unknown): string {
   return m ? m : t('err_unknown');
 }
 
-const ST: Record<Status, [tone: string, icon: string]> = {
-  present: ['ok', '✓'], late: ['warn', '!'], half: ['warn', '◐'], absent: ['bad', '✕'], leave: ['info', '–'],
-  holiday: ['info', '★'], off: ['neu', '–'], missing: ['bad', '!'], onsite: ['ok', '●'], notin: ['neu', '…'],
-  future: ['neu', ''], workedoff: ['info', '+'], notyet: ['neu', '–'],
+const ST: Record<Status, string> = {
+  present: 'ok', late: 'warn', half: 'warn', absent: 'bad', leave: 'info', holiday: 'info', off: 'neu', missing: 'bad',
+  onsite: 'ok', notin: 'neu', future: 'neu', workedoff: 'info', notyet: 'neu',
 };
 export const statusLabel = (st: Status) => t(('st_' + st) as TKey);
 export function StatusBadge({ st }: { st: Status }) {
-  const [c, i] = ST[st];
-  return <span className={`badge ${c}`}><i aria-hidden="true">{i}</i>{statusLabel(st)}</span>;
+  return <span className={`badge ${ST[st]}`}>{statusLabel(st)}</span>;
 }
-export function Pill({ tone, icon, children }: { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neu'; icon?: string; children: ReactNode }) {
-  return <span className={`badge ${tone}`}>{icon != null && <i aria-hidden="true">{icon}</i>}{children}</span>;
+/** A status word in a stamp. `icon` is kept for older callers and no longer drawn: the stamp's ink carries the tone. */
+export function Pill({ tone, children }: { tone: 'ok' | 'warn' | 'bad' | 'info' | 'neu'; icon?: string; children: ReactNode }) {
+  return <span className={`badge ${tone}`}>{children}</span>;
 }
 
 export function StatCard({ label, n, sub, icon, tone, pct, onClick, pressed }: { label: string; n: ReactNode; sub?: ReactNode; icon: string; tone?: string; pct?: number | null; onClick?: () => void; pressed?: boolean }) {
@@ -69,8 +68,33 @@ export function WorkerPhoto({ w, size = 40, src }: { w: Pick<Worker, 'id' | 'nam
 }
 
 export function Tabs<T extends string>({ value, options, onChange, label }: { value: T; options: [T, string][]; onChange: (v: T) => void; label?: string }) {
+  const bar = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  const labels = options.map((o) => o[1]).join('|');
+  // One slip slides under the chosen option (it snaps into place on first paint, then glides).
+  useLayoutEffect(() => {
+    const el = bar.current, p = pill.current;
+    if (!el || !p) return;
+    const place = () => {
+      const tabs = [...el.querySelectorAll<HTMLElement>('.tab')];
+      const on = tabs.find((x) => x.getAttribute('aria-pressed') === 'true');
+      const wrapped = tabs.some((x) => x.offsetTop !== tabs[0].offsetTop);
+      el.classList.toggle('wrapped', wrapped);
+      if (!on || wrapped) return;
+      if (!placed.current) p.style.transition = 'none';
+      p.style.width = `${on.offsetWidth}px`;
+      p.style.transform = `translateX(${on.offsetLeft}px)`;
+      if (!placed.current) { void p.offsetWidth; p.style.transition = ''; placed.current = true; }
+    };
+    place();
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [value, labels]);
   return (
-    <div className="tabs" role="group" aria-label={label}>
+    <div className="tabs" role="group" aria-label={label} ref={bar}>
+      <span className="tabs-pill" ref={pill} aria-hidden="true" />
       {options.map(([v, l]) => <button key={v} type="button" className="tab" aria-pressed={value === v} onClick={() => onChange(v)}>{l}</button>)}
     </div>
   );

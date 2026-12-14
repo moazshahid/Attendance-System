@@ -4,12 +4,13 @@ import { setLang, t, useLang } from '../../i18n';
 import { curMin, today } from '../../lib/clock';
 import { fmtDateLong, fmtT } from '../../lib/format';
 import { toggleTheme, useTheme } from '../../lib/theme';
+import { TimeText } from '../../components/Punch';
 
-function useNowLabel() {
-  const lang = useLang();
+function useNow() {
+  useLang();
   const [, tick] = useState(0);
   useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 1000); return () => window.clearInterval(id); }, []);
-  return `${fmtDateLong(today())} · ${fmtT(curMin())}` + (lang ? '' : '');
+  return { date: fmtDateLong(today()), min: curMin() };
 }
 
 /** Language switch shown on every screen: English ⇄ العربية. */
@@ -25,20 +26,23 @@ export function LangSwitch({ className = 'linkbtn af-theme', onChange }: { class
 
 /** Shared frame for the sign-in and set-password screens. */
 export function AuthLayout({ children, alt }: { children: ReactNode; alt?: ReactNode }) {
-  const now = useNowLabel();
+  const now = useNow();
   const theme = useTheme();
   return (
     <div className="auth">
       <header className="auth-top">
-        <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><Icon name="scan" /></span>{t('app_name')}</div>
-        <div className="auth-now"><span className="live-dot" aria-hidden="true" /><span>{now}</span></div>
+        <div className="auth-brand"><span className="auth-mark" aria-hidden="true"><Icon name="clock" /></span>{t('app_name')}</div>
+        <div className="auth-clock" role="timer" aria-label={`${now.date} ${fmtT(now.min)}`}>
+          <div><small><span className="live-dot" aria-hidden="true" />{t('today')}</small><span>{now.date}</span></div>
+          <b className="punch" aria-hidden="true"><TimeText min={now.min} /></b>
+        </div>
       </header>
       <main className="auth-card">{children}</main>
       {alt && <p className="auth-alt">{alt}</p>}
       <footer className="auth-foot">
         <LangSwitch />
         <span className="af-sep" aria-hidden="true">·</span>
-        <button type="button" className="linkbtn af-theme" onClick={toggleTheme}><Icon name="moon" />{theme === 'dark' ? t('light_mode') : t('dark_mode')}</button>
+        <button type="button" className="linkbtn af-theme" onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} />{theme === 'dark' ? t('light_mode') : t('dark_mode')}</button>
         <span className="af-sep" aria-hidden="true">·</span>
         <span className="af-item"><Icon name="lock" />{t('secure_note')}</span>
       </footer>
