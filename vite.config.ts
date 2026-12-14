@@ -8,7 +8,7 @@ import tailwindcss from '@tailwindcss/vite';
 // gets a new list (and a new cache name), so phones pick up updates automatically.
 function offlineWorker(): Plugin {
   const publicFiles = ['/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png',
-    '/fonts/archivo-latin.woff2', '/fonts/archivo-latin-ext.woff2', '/fonts/doto-latin.woff2', '/fonts/doto-latin-ext.woff2'];
+    '/fonts/archivo-latin.woff2', '/fonts/archivo-latin-ext.woff2'];
   return {
     name: 'offline-worker',
     apply: 'build',

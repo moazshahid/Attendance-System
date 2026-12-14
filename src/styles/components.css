@@ -142,7 +142,7 @@ details.more>summary::after{content:"";width:8px;height:8px;border-inline-end:2p
 details.more[open]>summary::after{transform:rotate(-135deg)}
 
 /* ---------- the punch: a time printed by the clock ---------- */
-.punch{white-space:nowrap;font-family:var(--font-punch);font-weight:800;letter-spacing:.02em;line-height:1;font-variant-numeric:tabular-nums;display:inline-block}
+.punch{white-space:nowrap;font-family:var(--font-punch);font-weight:750;letter-spacing:-.025em;line-height:1;font-variant-numeric:tabular-nums;display:inline-block}
 .shake{animation:shake 360ms var(--ease-smooth-out)}
 @keyframes shake{0%,100%{transform:none}20%{transform:translateX(-8px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 .punch .punch-ap{font-family:var(--font);font-size:.36em;font-weight:800;letter-spacing:.04em;margin-inline-start:.3em;vertical-align:.15em}

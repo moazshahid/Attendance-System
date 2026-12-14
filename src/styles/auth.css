@@ -7,10 +7,10 @@
 /* the clock face */
 .auth-clock{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--rack);color:var(--rack-text);border-radius:10px;padding:14px 18px;box-shadow:var(--shadow-lg)}
 :root[data-theme="dark"] .auth-clock{background:var(--rack2);box-shadow:inset 0 0 0 1px var(--rack-line)}
-.auth-clock .punch{font-size:2.7rem;color:#fff;letter-spacing:.03em}
+.auth-clock .punch{font-size:2.6rem;color:#fff}
 :root[data-theme="dark"] .auth-clock .punch{color:var(--text)}
-.auth-clock small{display:block;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--rack-muted)}
-.auth-clock span{display:block;font-size:.88rem;font-weight:600;margin-top:2px}
+.auth-clock>div small{display:block;font-size:.7rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--rack-muted)}
+.auth-clock>div>span{display:block;font-size:.88rem;font-weight:600;margin-top:2px}
 .auth-clock .live-dot{display:inline-block;margin-inline-end:6px;vertical-align:1px}
 .live-dot{width:8px;height:8px;border-radius:50%;background:#62cc8f;animation:blink 2s steps(2,jump-none) infinite}
 @keyframes blink{50%{opacity:.35}}

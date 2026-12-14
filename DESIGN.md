@@ -57,10 +57,11 @@ typography:
     lineHeight: 1.05
     letterSpacing: "-0.025em"
   punch:
-    fontFamily: "Doto, Archivo, monospace"
-    fontWeight: 800
+    fontFamily: "Archivo, system-ui, sans-serif"
+    fontWeight: 750
     lineHeight: 1
-    letterSpacing: "0.02em"
+    letterSpacing: "-0.025em"
+    fontFeature: "tnum"
   arabic:
     fontFamily: "IBM Plex Sans Arabic, Archivo, sans-serif"
     fontSize: "15.5px"
@@ -116,7 +117,7 @@ components:
 
 ## Overview
 
-Every person's day is a time card: punched in, punched out, totals at the foot. The app is the rack of cards by the clock. A dark ink-navy rack holds the menu; the page is the grey-green wall; each panel is a sheet of cool card stock ruled in fine lines with a double rule under its heading. Times that the clock recorded are printed in a dot-matrix face, the way a punch clock prints them. Everything else is set in one workhorse grotesque, Archivo, because supervisors read this on phones in sunlight and the office reads it all day.
+Every person's day is a time card: punched in, punched out, totals at the foot. The app is the rack of cards by the clock. A dark ink-navy rack holds the menu; the page is the grey-green wall; each panel is a sheet of cool card stock ruled in fine lines with a double rule under its heading. Times the clock recorded are set large in bold Archivo with even-width digits, so they read at arm's length. Everything else is set in one workhorse grotesque, Archivo, because supervisors read this on phones in sunlight and the office reads it all day.
 
 It is an Operate surface: standard navigation, standard controls, dense tables. The world lends palette, type, ruling and one signature move (the punch), never invented affordances. Light and dark both follow the device until the person picks one; dark is the "night shift" rendition with its own steps, not an inversion.
 
@@ -146,7 +147,7 @@ Direction: paper time cards and punch clock (seed:5c6c5a95345fe505), replacing t
 - **page-title** for the one h1 per page; **section-title** for card headings.
 - **label-caps** for table headers, totals-strip labels, menu group labels and stamps: uppercase, tracked. Arabic drops caps and tracking.
 - **total** for the numbers in the totals strip and site cards: Archivo 800, tabular.
-- **punch** (Doto) only for times the clock printed or shows live: the scan result, kiosk cards, the kiosk and top-bar clocks, the sign-in clock. AM/PM is set in Archivo at about a third of the size. Never for labels, never below about 1.3rem.
+- **punch** (Archivo 750, tabular digits, large) for times the clock printed or shows live: the scan result, kiosk cards, the kiosk and top-bar clocks, the sign-in clock. AM/PM is set at about a third of the size. Never for labels, never below about 1.3rem.
 - Body is tabular by default (`font-variant-numeric: tabular-nums` on body) so columns of numbers align everywhere.
 
 ## Layout

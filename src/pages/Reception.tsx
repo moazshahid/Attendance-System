@@ -65,8 +65,8 @@ export default function Reception() {
                   <span style={{ minWidth: 0 }}><b>{r.name}</b><small>{r.trade || r.code}</small></span>
                 </span>
                 <span className="kt-punch">
-                  <span>{t('in')}<Punch stamp={false} className={r.inAt ? '' : 'none'}>{r.inAt ? <TimeText min={minAt(r.inAt)} /> : '--:--'}</Punch></span>
-                  <span>{t('out')}<Punch stamp={false} className={r.outAt ? '' : 'none'}>{r.outAt ? <TimeText min={minAt(r.outAt)} /> : '--:--'}</Punch></span>
+                  <span>{t('in')}<Punch stamp={false} className={r.inAt ? '' : 'none'}>{r.inAt ? <TimeText min={minAt(r.inAt)} /> : '—'}</Punch></span>
+                  <span>{t('out')}<Punch stamp={false} className={r.outAt ? '' : 'none'}>{r.outAt ? <TimeText min={minAt(r.outAt)} /> : '—'}</Punch></span>
                 </span>
               </button>
             );

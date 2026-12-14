@@ -16,7 +16,7 @@
 .crumb .c-sep{color:var(--line2)}
 .crumb b{font-weight:700;color:var(--text)}
 .top-clock{display:none;align-items:baseline;gap:8px;color:var(--muted);font-size:.78rem;font-weight:600;padding-inline-end:6px}
-.top-clock b{font-family:var(--font-punch);font-weight:900;font-size:1.4rem;white-space:nowrap;color:var(--text);letter-spacing:.02em;line-height:1}
+.top-clock b{font-family:var(--font-punch);font-weight:750;font-size:1.15rem;white-space:nowrap;color:var(--text);letter-spacing:-.01em;line-height:1;font-variant-numeric:tabular-nums}
 
 /* the company mark: letters set in a ruled box, like a card number */
 .logo{width:34px;height:34px;border-radius:5px;display:grid;place-items:center;font-weight:800;font-size:.72rem;letter-spacing:.04em;color:var(--rack);background:var(--rack-text);flex:none;line-height:1}

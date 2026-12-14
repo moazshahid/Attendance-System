@@ -6,9 +6,7 @@
 /* Arabic has no capitals: drop the caps and tracking from labels and stamps */
 :root[lang="ar"] th,:root[lang="ar"] .cap,:root[lang="ar"] .sb-label,:root[lang="ar"] .wl-h,:root[lang="ar"] .plog-h,:root[lang="ar"] .sc-h,
 :root[lang="ar"] .badge,:root[lang="ar"] .kstate,:root[lang="ar"] .kt-top,:root[lang="ar"] .kt-punch span,:root[lang="ar"] .kiosk-co,
-:root[lang="ar"] .um-role,:root[lang="ar"] .auth-clock small{letter-spacing:0;text-transform:none;font-size:.78rem}
-/* digits and times stay in the clock's face */
-:root[lang="ar"] .punch,:root[lang="ar"] .kiosk-clock,:root[lang="ar"] .top-clock b{font-family:var(--font-punch)}
+:root[lang="ar"] .um-role,:root[lang="ar"] .auth-clock>div small{letter-spacing:0;text-transform:none;font-size:.78rem}
 
 /* arrows and chevrons point the other way */
 [dir="rtl"] .flip svg,[dir="rtl"] svg.flip-i{transform:scaleX(-1)}
