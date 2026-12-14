@@ -5,19 +5,19 @@ import { UIProvider } from './components/Overlay';
 import { Loading } from './components/ui';
 import { t, useLang } from './i18n';
 import AppShell from './layout/AppShell';
-import { has, homePath, isAdmin, navFor } from './lib/access';
+import { has, homePath, isAdmin, isReception, navFor } from './lib/access';
 import { isConfigured } from './lib/supabase';
 import { Notice } from './pages/auth/AuthLayout';
 import SignIn from './pages/auth/SignIn';
 import Welcome from './pages/auth/Welcome';
 
 // Each page is its own file, loaded when first opened.
-const Today = lazy(() => import('./pages/Today'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Scan = lazy(() => import('./pages/Scan'));
-const Workers = lazy(() => import('./pages/Workers'));
+const Sites = lazy(() => import('./pages/Sites'));
+const Reception = lazy(() => import('./pages/Reception'));
 const WorkerPage = lazy(() => import('./pages/WorkerPage'));
 const Cards = lazy(() => import('./pages/Cards'));
-const Reports = lazy(() => import('./pages/Reports'));
 const People = lazy(() => import('./pages/People'));
 const Settings = lazy(() => import('./pages/Settings'));
 
@@ -74,20 +74,22 @@ function AppRoutes() {
     );
   }
 
-  const view = has(me, 'view');
+  const admin = isAdmin(me);
   return (
     <Suspense fallback={<FullLoading />}>
       <Routes>
         <Route path="/welcome" element={<Welcome />} />
         <Route element={<AppShell />}>
-          <Route path="/today" element={<Allow ok={view}><Today /></Allow>} />
+          <Route path="/workers" element={<Allow ok={admin}><Dashboard key="w" kind="worker" /></Allow>} />
+          <Route path="/workers/:id" element={<Allow ok={has(me, 'view')}><WorkerPage /></Allow>} />
           <Route path="/scan" element={<Allow ok={has(me, 'scan')}><Scan /></Allow>} />
-          <Route path="/workers" element={<Allow ok={view}><Workers /></Allow>} />
-          <Route path="/workers/:id" element={<Allow ok={view}><WorkerPage /></Allow>} />
-          <Route path="/cards" element={<Allow ok={has(me, 'workers')}><Cards /></Allow>} />
-          <Route path="/reports" element={<Allow ok={view}><Reports /></Allow>} />
-          <Route path="/people" element={<Allow ok={isAdmin(me)}><People /></Allow>} />
-          <Route path="/settings" element={<Allow ok={isAdmin(me)}><Settings /></Allow>} />
+          <Route path="/employees" element={<Allow ok={admin}><Dashboard key="e" kind="employee" /></Allow>} />
+          <Route path="/employees/:id" element={<Allow ok={admin}><WorkerPage /></Allow>} />
+          <Route path="/reception" element={<Allow ok={admin || isReception(me)}><Reception /></Allow>} />
+          <Route path="/sites" element={<Allow ok={admin || me.role === 'supervisor'}><Sites /></Allow>} />
+          <Route path="/cards" element={<Allow ok={admin}><Cards /></Allow>} />
+          <Route path="/people" element={<Allow ok={admin}><People /></Allow>} />
+          <Route path="/settings" element={<Allow ok={admin}><Settings /></Allow>} />
         </Route>
         <Route path="*" element={<Navigate to={homePath(me)} replace />} />
       </Routes>

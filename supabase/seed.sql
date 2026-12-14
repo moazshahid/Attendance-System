@@ -1,10 +1,11 @@
--- LOCAL DEVELOPMENT ONLY (supabase start / supabase db reset). Never run this on the real project.
+-- SAMPLE DATA FOR TESTING. Do not run this on the real company's project.
 -- Test sign-ins, all with the password LocalTest123:
---   owner@local.test     Owner
---   hr@local.test        HR
---   manager@local.test   North Site + Warehouse: see, fix, export, scan
---   guard@local.test     North Site: scan only
---   viewer@local.test    South Site: see only
+--   owner@local.test         Owner (everything)
+--   admin@local.test         Admin (same access as the Owner, e.g. for HR)
+--   supervisor1@local.test   Site supervisor: North Site + Warehouse
+--   supervisor2@local.test   Site supervisor: South Site
+--   reception@local.test     Reception desk: employee sign-in only
+-- Office employees sign in at reception with a PIN: 1001, 1002, ... in the order listed below.
 
 insert into auth.users (instance_id, id, aud, role, email, encrypted_password, email_confirmed_at,
   raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
@@ -14,10 +15,10 @@ select '00000000-0000-0000-0000-000000000000', v.id::uuid, 'authenticated', 'aut
        '{"provider":"email","providers":["email"]}'::jsonb, '{}'::jsonb, now(), now(), '', '', '', ''
 from (values
   ('10000000-0000-4000-a000-000000000001', 'owner@local.test'),
-  ('10000000-0000-4000-a000-000000000002', 'hr@local.test'),
-  ('10000000-0000-4000-a000-000000000003', 'manager@local.test'),
-  ('10000000-0000-4000-a000-000000000004', 'guard@local.test'),
-  ('10000000-0000-4000-a000-000000000005', 'viewer@local.test')
+  ('10000000-0000-4000-a000-000000000002', 'admin@local.test'),
+  ('10000000-0000-4000-a000-000000000003', 'supervisor1@local.test'),
+  ('10000000-0000-4000-a000-000000000004', 'supervisor2@local.test'),
+  ('10000000-0000-4000-a000-000000000005', 'reception@local.test')
 ) v(id, email);
 
 insert into auth.identities (id, user_id, provider_id, provider, identity_data, last_sign_in_at, created_at, updated_at)
@@ -27,16 +28,15 @@ from auth.users u where u.email like '%@local.test';
 
 select public.set_owner('owner@local.test', 'Owner');
 
-insert into public.profiles (id, email, name, role, all_sites, sites, can_scan, can_view, can_edit, can_workers, can_export)
-select v.id::uuid, v.email, v.name, v.role, v.all_sites,
-       coalesce((select array_agg(s.id) from public.sites s where s.name = any (v.site_names)), '{}'),
-       v.scan, v.vw, v.edit, v.wk, v.exp
+insert into public.profiles (id, email, name, role, sites)
+select v.id::uuid, v.email, v.name, v.role,
+       coalesce((select array_agg(s.id) from public.sites s where s.name = any (v.site_names)), '{}')
 from (values
-  ('10000000-0000-4000-a000-000000000002', 'hr@local.test', 'HR Admin', 'hr', true, array[]::text[], true, true, true, true, true),
-  ('10000000-0000-4000-a000-000000000003', 'manager@local.test', 'Site Manager', 'staff', false, array['North Site', 'Warehouse'], true, true, true, false, true),
-  ('10000000-0000-4000-a000-000000000004', 'guard@local.test', 'Gate Guard', 'staff', false, array['North Site'], true, false, false, false, false),
-  ('10000000-0000-4000-a000-000000000005', 'viewer@local.test', 'Viewer', 'staff', false, array['South Site'], false, true, false, false, false)
-) v(id, email, name, role, all_sites, site_names, scan, vw, edit, wk, exp);
+  ('10000000-0000-4000-a000-000000000002', 'admin@local.test', 'Office Admin', 'admin', array[]::text[]),
+  ('10000000-0000-4000-a000-000000000003', 'supervisor1@local.test', 'Shahid (North + Warehouse)', 'supervisor', array['North Site', 'Warehouse']),
+  ('10000000-0000-4000-a000-000000000004', 'supervisor2@local.test', 'Ahmed (South Site)', 'supervisor', array['South Site']),
+  ('10000000-0000-4000-a000-000000000005', 'reception@local.test', 'Reception Desk', 'reception', array[]::text[])
+) v(id, email, name, role, site_names);
 
 -- 40 sample workers, 8 per site.
 insert into public.workers (name, site_id, trade, phone, joined_on)
@@ -61,6 +61,28 @@ from (select row_number() over () as i, name, trade, site from (values
 join public.sites s on s.name = n.site
 order by n.i;
 
+
+-- 8 office employees at Head Office. No QR card; they sign in at reception with a PIN.
+insert into public.workers (name, site_id, trade, phone, joined_on, kind)
+select n.name, s.id, n.trade, '+97155' || lpad((2000000 + n.i * 6151 % 7999999)::text, 7, '0'), date '2024-06-01' + (n.i * 41 % 500)::int, 'employee'
+from (select row_number() over () as i, name, trade from (values
+  ('Sara Khalid', 'Office Manager'), ('Omar Haddad', 'Accountant'), ('Priya Menon', 'HR Officer'),
+  ('Hassan Ali', 'Quantity Surveyor'), ('Fatima Noor', 'Receptionist'), ('Daniel George', 'Project Engineer'),
+  ('Ayesha Siddiqui', 'Purchasing Officer'), ('Karim Mansour', 'Site Coordinator')
+) t(name, trade)) n
+join public.sites s on s.name = 'Head Office'
+order by n.i;
+
+-- PINs 1001, 1002, ... for the employees in the order above.
+insert into public.employee_pins (worker_id, pin_hash)
+select w.id, extensions.crypt((1000 + row_number() over (order by w.id))::text, extensions.gen_salt('bf'))
+from public.workers w where w.kind = 'employee';
+
+-- Pay per hour in AED. Overtime rate = normal rate x the workday overtime factor in Settings (1.5).
+insert into public.pay_rates (worker_id, hourly, ot_hourly)
+select w.id, r.h, round(r.h * coalesce((select (rules->>'rateWork')::numeric from public.app_settings where id = 1), 1.5), 2)
+from public.workers w
+cross join lateral (select case when w.kind = 'employee' then 30 + (w.id * 13 % 40) else 8 + (w.id * 7 % 10) end::numeric as h) r;
 -- Sample attendance for the last 20 days (today is added below). Mostly on time, some late,
 -- a few absent, a couple of missing check-outs, no work on the weekly day off.
 insert into public.attendance (worker_id, day, kind, leave_type, check_in, check_out, in_site, out_site, in_src, out_src)

@@ -1,5 +1,5 @@
 // Supabase Edge Function: admin-users
-// The Owner and HR give people access, send or copy invite links, set passwords and remove
+// The Owner and admins give people access, send or copy invite links, set passwords and remove
 // accounts. It runs with the service-role key, which never reaches the browser.
 //
 // Deploy:  npx supabase functions deploy admin-users --project-ref <your-project-ref>
@@ -39,34 +39,21 @@ function safeRedirect(v: unknown): string | undefined {
 }
 
 interface Access {
-  role: 'hr' | 'staff';
-  all_sites: boolean;
+  role: 'admin' | 'supervisor' | 'reception';
   sites: string[];
-  can_scan: boolean; can_view: boolean; can_edit: boolean; can_workers: boolean; can_export: boolean;
 }
 
+// The access switches follow the role (see the profile_role_access trigger); only the
+// role and, for supervisors, their sites are chosen here.
 async function readAccess(admin: SupabaseClient, body: Record<string, unknown>): Promise<Access | string> {
-  const role = body.role === 'hr' ? 'hr' : body.role === 'staff' ? 'staff' : null;
+  const role = body.role === 'admin' || body.role === 'supervisor' || body.role === 'reception' ? body.role : null;
   if (!role) return 'bad_role';
-  if (role === 'hr') {
-    return { role, all_sites: true, sites: [], can_scan: true, can_view: true, can_edit: true, can_workers: true, can_export: true };
-  }
-  const p = (body.perms ?? {}) as Record<string, unknown>;
-  const a: Access = {
-    role, all_sites: body.all_sites === true,
-    sites: Array.isArray(body.sites) ? [...new Set(body.sites.map(String))].filter((s) => UUID_RE.test(s)) : [],
-    can_scan: p.scan === true, can_view: p.view === true, can_edit: p.edit === true,
-    can_workers: p.workers === true, can_export: p.export === true,
-  };
-  if (a.can_edit || a.can_workers || a.can_export) a.can_view = true;
-  if (!a.can_scan && !a.can_view) return 'no_permissions';
-  if (a.all_sites) a.sites = [];
-  else {
-    if (!a.sites.length) return 'no_sites';
-    const { data } = await admin.from('sites').select('id').in('id', a.sites);
-    if ((data ?? []).length !== a.sites.length) return 'bad_sites';
-  }
-  return a;
+  if (role !== 'supervisor') return { role, sites: [] };
+  const sites = Array.isArray(body.sites) ? [...new Set(body.sites.map(String))].filter((s) => UUID_RE.test(s)) : [];
+  if (!sites.length) return 'no_sites';
+  const { data } = await admin.from('sites').select('id').in('id', sites);
+  if ((data ?? []).length !== sites.length) return 'bad_sites';
+  return { role, sites };
 }
 
 Deno.serve(async (req) => {
@@ -87,8 +74,8 @@ Deno.serve(async (req) => {
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: me } = await admin.from('profiles').select('id, role, active, name').eq('id', who.user.id).maybeSingle();
-  if (!me || !me.active || !['owner', 'hr'].includes(me.role)) {
-    return fail(403, 'not_allowed', 'Only the Owner or HR can manage access.');
+  if (!me || !me.active || !['owner', 'admin'].includes(me.role)) {
+    return fail(403, 'not_allowed', 'Only the Owner or an admin can manage access.');
   }
 
   let body: Record<string, unknown>;

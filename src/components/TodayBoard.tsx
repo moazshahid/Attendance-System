@@ -1,35 +1,29 @@
-// Today: who is on site now, who has not arrived, who left, who was late.
+// Today at one site (or all of the person's sites): who is on site, who has not arrived,
+// who left, and yesterday's missing check-outs to fix. Used on the Site dashboard.
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { Icon } from '../components/Icon';
-import { Empty, PageHead, SiteSelect, StatCard, StatusBadge, Tabs, WorkerPhoto, errText, siteName } from '../components/ui';
+import { Icon } from './Icon';
+import { Empty, StatusBadge, Tabs, WorkerPhoto, errText, siteName } from './ui';
 import { loadRecent, reloadWorkers } from '../data/api';
 import { db, getAtt, useDb } from '../data/store';
 import { t, useLang } from '../i18n';
-import { sitesFor, sitesListFor } from '../lib/access';
+import { sitesFor } from '../lib/access';
 import { minAt, today } from '../lib/clock';
-import { addDays, fmtDateLong, fmtHM, fmtT } from '../lib/format';
+import { addDays, fmtHM, fmtT } from '../lib/format';
 import { calcDay, isOpenNow } from '../lib/rules';
 import type { DayCalc, Worker } from '../lib/types';
 
 type F = 'all' | 'onsite' | 'arrived' | 'notin' | 'left' | 'late' | 'off';
 interface Row { w: Worker; c: DayCalc; arrived: boolean; left: boolean; off: boolean; night: boolean }
 
-const SITE_KEY = 'att-today-site';
 const ORDER: Record<string, number> = { onsite: 0, missing: 1, late: 2, present: 2, half: 2, workedoff: 2, notin: 3, absent: 3, leave: 4, holiday: 5, off: 6, notyet: 7, future: 8 };
 const PAGE = 150;
 
-export default function Today() {
+export function TodayBoard({ site }: { site: string }) {
   useDb(); useLang();
   const { me } = useAuth();
   const nav = useNavigate();
-  const sites = sitesListFor(me, 'view');
-  const [site, setSiteState] = useState(() => {
-    const s = sessionStorage.getItem(SITE_KEY);
-    return s && (s === 'all' || sites.some((x) => x.id === s)) ? s : sites.length === 1 ? sites[0].id : 'all';
-  });
-  const setSite = (s: string) => { setSiteState(s); sessionStorage.setItem(SITE_KEY, s); setShown(PAGE); };
   const [f, setF] = useState<F>('all');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
@@ -37,6 +31,7 @@ export default function Today() {
   const [busy, setBusy] = useState(false);
   const [showMissing, setShowMissing] = useState(false);
   const [tk, tick] = useState(0);
+  useEffect(() => setShown(PAGE), [site]);
 
   async function refresh(all = false) {
     setBusy(true);
@@ -57,7 +52,7 @@ export default function Today() {
   const { rows, missing } = useMemo(() => {
     const rows: Row[] = [], missing: { w: Worker; c: DayCalc }[] = [];
     for (const w of db.workers) {
-      if (!viewIds.has(w.siteId) || (site !== 'all' && w.siteId !== site)) continue;
+      if (w.kind !== 'worker' || !viewIds.has(w.siteId) || (site !== 'all' && w.siteId !== site)) continue;
       const yRec = getAtt(w.id, Y), tRec = getAtt(w.id, T);
       const night = isOpenNow(yRec);
       if (w.status !== 'active' && !tRec && !night) continue;
@@ -78,7 +73,6 @@ export default function Today() {
     late: rows.filter((r) => r.arrived && r.c.late).length,
     off: rows.filter((r) => r.off).length,
   };
-  const expected = rows.length - n.off;
   const ql = q.trim().toLowerCase();
   const list = rows.filter((r) => {
     if (f === 'onsite' && !r.c.onsite) return false;
@@ -89,15 +83,14 @@ export default function Today() {
     if (f === 'off' && !r.off) return false;
     return !ql || r.w.name.toLowerCase().includes(ql) || r.w.code.toLowerCase().includes(ql) || r.w.trade.toLowerCase().includes(ql);
   });
-  const pick = (x: F) => { setF(f === x ? 'all' : x); setShown(PAGE); };
   const updated = db.recentAt ? fmtT(minAt(db.recentAt)) : '';
 
   return (
     <>
-      <PageHead title={t('nav_today')} sub={<>{fmtDateLong(T)} · <span className="live">{t('live')}</span></>}>
-        {sites.length > 1 && <SiteSelect value={site} onChange={setSite} sites={sites} all />}
+      <div className="row between" style={{ marginBottom: 10 }}>
+        <h2>{t('today_on_site')} <span className="live">{t('live')}</span></h2>
         <button className="btn ghost sm" onClick={() => void refresh(true)} disabled={busy} aria-label={t('refresh')}><Icon name="refresh" /><span className="hide-s">{busy ? t('loading') : t('refresh')}</span></button>
-      </PageHead>
+      </div>
 
       {err && <div className="note bad" role="alert" style={{ marginBottom: 14 }}>{err}</div>}
 
@@ -121,14 +114,8 @@ export default function Today() {
         </div>
       )}
 
-      <div className="sgrid">
-        <StatCard label={t('on_site_now')} n={n.onsite} icon="site" tone="ok" sub={t('of_expected', { n: expected })} pct={expected ? (n.onsite / expected) * 100 : 0} onClick={() => pick('onsite')} pressed={f === 'onsite'} />
-        <StatCard label={t('not_arrived')} n={n.notin} icon="clock" tone="bad" sub={t('scheduled_today')} onClick={() => pick('notin')} pressed={f === 'notin'} />
-        <StatCard label={t('late_today')} n={n.late} icon="warn" tone="warn" sub={t('after_time', { time: fmtT(db.settings.rules.lateAfter) })} onClick={() => pick('late')} pressed={f === 'late'} />
-        <StatCard label={t('left_today')} n={n.left} icon="logout" sub={t('arrived_n', { n: n.arrived })} onClick={() => pick('left')} pressed={f === 'left'} />
-      </div>
 
-      <div className="card" style={{ marginTop: 14 }}>
+      <div className="card">
         <div className="card-h">
           <Tabs value={f} onChange={(v) => { setF(v); setShown(PAGE); }} label={t('filter')} options={[
             ['all', `${t('all')} ${rows.length}`], ['onsite', `${t('st_onsite')} ${n.onsite}`], ['notin', `${t('st_notin')} ${n.notin}`],

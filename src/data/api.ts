@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 import { atDayMin, minOfDay, nowMs, setServerOffset, setTimezone, today } from '../lib/clock';
 import { addDays, daysIn } from '../lib/format';
 import { isAdmin } from '../lib/access';
-import type { Att, Holiday, LogEntry, Perm, PersonStatus, Profile, Rules, ScanRow, Settings, Site, Worker } from '../lib/types';
+import type { Att, Holiday, LogEntry, PersonStatus, Profile, Rate, Role, Rules, ScanRow, Settings, Site, Worker } from '../lib/types';
 import { DEFAULT_RULES, bump, db, dropAtt, putAtt, setSites, setWorkers, upsertWorker } from './store';
 import { saveBoot, type Boot } from './cache';
 import { newScanId } from '../lib/offline';
@@ -26,7 +26,7 @@ function check<T>(res: { data: unknown; error: PostgrestError | null }): T {
 }
 export function toAppError(e: { message?: string; code?: string } | null | undefined): AppError {
   const msg = e?.message ?? 'error';
-  const known = ['not_allowed', 'reason_required', 'future_day', 'future_time', 'check_in_required', 'check_in_wrong_day', 'bad_times', 'bad_request'];
+  const known = ['pin_taken', 'pin_bad', 'pin_not_set', 'pin_locked', 'not_allowed', 'reason_required', 'future_day', 'future_time', 'check_in_required', 'check_in_wrong_day', 'bad_times', 'bad_request'];
   const k = known.find((x) => msg.includes(x));
   if (k) return new AppError(k, msg);
   if (e?.code === '42501' || /row-level security|permission denied/i.test(msg)) return new AppError('not_allowed', msg);
@@ -58,7 +58,7 @@ export const toProfile = (r: Row): Profile => ({
 const toSite = (r: Row): Site => ({ id: r.id, name: r.name, city: r.city, active: r.active, sort: r.sort });
 export const toWorker = (r: Row): Worker => ({
   id: Number(r.id), code: r.code, name: r.name, siteId: r.site_id, trade: r.trade ?? '', idNumber: r.id_number,
-  phone: r.phone, photoPath: r.photo_path, status: r.status, joinedOn: r.joined_on, leftOn: r.left_on, note: r.note,
+  kind: r.kind === 'employee' ? 'employee' : 'worker', phone: r.phone, photoPath: r.photo_path, status: r.status, joinedOn: r.joined_on, leftOn: r.left_on, note: r.note,
 });
 const toHoliday = (r: Row): Holiday => ({ id: r.id, name: r.name, from: r.date_from, to: r.date_to, yearly: r.yearly, sites: r.sites });
 export const toAtt = (r: Row): Att => ({
@@ -105,7 +105,7 @@ export async function loadBase(me: Profile) {
   db.holidays = holidays.map(toHoliday);
   setWorkers(workers.map(toWorker));
   db.me = me;
-  if (isAdmin(me)) await loadPeople();
+  if (isAdmin(me)) await Promise.all([loadPeople(), loadRates()]);
   db.loaded = true;
   db.offline = false;
   saveBoot({ at: Date.now(), profile: me, settings: db.settings, sites: db.sites, holidays: db.holidays });
@@ -196,10 +196,11 @@ export async function fetchScans(opts: { from: string; to: string; workerId?: nu
 }
 
 // ---------- workers ----------
-export interface WorkerInput { code: string; name: string; siteId: string; trade: string; idNumber: string; phone: string; joinedOn: string; note: string }
+export interface WorkerInput { kind?: 'worker' | 'employee'; code: string; name: string; siteId: string; trade: string; idNumber: string; phone: string; joinedOn: string; note: string }
 const fromWorker = (x: WorkerInput) => ({
   code: x.code.trim() ? x.code.trim().toUpperCase() : null, name: x.name, site_id: x.siteId, trade: x.trade,
   id_number: x.idNumber || null, phone: x.phone || null, joined_on: x.joinedOn || null, note: x.note || null,
+  ...(x.kind ? { kind: x.kind } : {}),
 });
 
 export async function createWorker(x: WorkerInput): Promise<Worker> {
@@ -304,13 +305,10 @@ export async function loadPeople() {
   bump();
 }
 
-export interface AccessInput { role: 'hr' | 'staff'; allSites: boolean; sites: string[]; perms: Record<Perm, boolean> }
+export interface AccessInput { role: Exclude<Role, 'owner'>; sites: string[] }
 export async function saveAccess(id: string, a: AccessInput & { name?: string; active?: boolean }) {
-  const patch: Row = {
-    role: a.role, all_sites: a.allSites, sites: a.allSites ? [] : a.sites,
-    can_scan: a.perms.scan, can_view: a.perms.view || a.perms.edit || a.perms.workers || a.perms.export,
-    can_edit: a.perms.edit, can_workers: a.perms.workers, can_export: a.perms.export,
-  };
+  // The database sets what each role may do; only the role and a supervisor's sites are sent.
+  const patch: Row = { role: a.role, sites: a.role === 'supervisor' ? a.sites : [] };
   if (a.name !== undefined) patch.name = a.name.trim();
   if (a.active !== undefined) patch.active = a.active;
   const r = check<Row>(await sb().from('profiles').update(patch).eq('id', id).select('*').single());
@@ -344,7 +342,7 @@ export interface InviteInput extends AccessInput { name: string; email: string; 
 export async function invitePerson(x: InviteInput): Promise<{ id: string; link?: string; emailed?: boolean }> {
   const res = await adminCall<{ id: string; link?: string; emailed?: boolean }>({
     action: 'invite', email: x.email.trim().toLowerCase(), name: x.name.trim(), lang: x.lang, delivery: x.delivery,
-    password: x.password, redirectTo: appUrl(), role: x.role, all_sites: x.allSites, sites: x.sites, perms: x.perms,
+    password: x.password, redirectTo: appUrl(), role: x.role, sites: x.sites,
   });
   await loadPeople();
   return res;
@@ -356,4 +354,44 @@ export async function removePerson(userId: string) {
   await adminCall({ action: 'remove', userId });
   db.people = db.people.filter((p) => p.id !== userId);
   bump();
+}
+
+// ---------- pay ----------
+export async function loadRates() {
+  const [rows, pins] = await Promise.all([
+    fetchAll('pay_rates', (q) => q, ['worker_id']),
+    sb().rpc('employees_with_pin').then((r) => check<unknown[]>(r)),
+  ]);
+  db.rates = Object.fromEntries(rows.map((r) => [Number(r.worker_id), { hourly: Number(r.hourly) || 0, ot: Number(r.ot_hourly) || 0 }]));
+  db.pins = new Set(pins.map((p) => Number(typeof p === 'object' && p ? Object.values(p)[0] : p)));
+  bump();
+}
+export async function saveRate(workerId: number, r: Rate) {
+  const row = check<Row>(await sb().from('pay_rates')
+    .upsert({ worker_id: workerId, hourly: r.hourly, ot_hourly: r.ot, updated_at: new Date().toISOString() }, { onConflict: 'worker_id' })
+    .select('*').single());
+  db.rates = { ...db.rates, [workerId]: { hourly: Number(row.hourly) || 0, ot: Number(row.ot_hourly) || 0 } };
+  bump();
+}
+
+// ---------- employees at reception ----------
+export async function setEmployeePin(workerId: number, pin: string) {
+  check(await sb().rpc('set_employee_pin', { p_worker: workerId, p_pin: pin }));
+  db.pins = new Set([...db.pins, workerId]);
+  bump();
+}
+export interface BoardRow { id: number; code: string; name: string; trade: string; photoPath: string | null; hasPin: boolean; inAt: string | null; outAt: string | null; kind: string | null }
+export async function loadReception(): Promise<BoardRow[]> {
+  const rows = check<Row[]>(await sb().rpc('reception_board'));
+  return (rows ?? []).map((r) => ({
+    id: Number(r.id), code: r.code, name: r.name, trade: r.trade ?? '', photoPath: r.photo_path, hasPin: !!r.has_pin,
+    inAt: r.check_in, outAt: r.check_out, kind: r.kind,
+  }));
+}
+export type SignResult = { ok: true; action: 'in' | 'out' | 'back_in' | 'duplicate'; at: string; name: string; inAt: string | null; outAt: string | null }
+  | { ok: false; error: 'pin_wrong' | 'pin_locked'; left: number };
+export async function employeeSign(workerId: number, pin: string): Promise<SignResult> {
+  const r = check<Row>(await sb().rpc('employee_sign', { p_worker: workerId, p_pin: pin }));
+  if (!r.ok) return { ok: false, error: r.error === 'pin_locked' ? 'pin_locked' : 'pin_wrong', left: Number(r.left) || 0 };
+  return { ok: true, action: r.action, at: r.at, name: r.name, inAt: r.check_in, outAt: r.check_out };
 }
