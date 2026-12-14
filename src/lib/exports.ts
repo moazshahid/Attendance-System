@@ -23,11 +23,28 @@ export function downloadCSV(filename: string, rows: Cell[][]) {
   save(new Blob(['﻿' + toCSV(rows)], { type: 'text/csv;charset=utf-8' }), filename);
 }
 
-export async function downloadXLSX(filename: string, sheetName: string, rows: Cell[][]) {
+export interface SheetSpec { name: string; rows: Cell[][]; rtl?: boolean }
+
+/** One Excel file with one or more sheets. */
+export async function downloadWorkbook(filename: string, sheets: SheetSpec[]) {
   const XLSX = await import('xlsx');
-  const ws = XLSX.utils.aoa_to_sheet(rows.map((r) => r.map((c) => (c == null ? '' : c))));
-  ws['!cols'] = (rows[1] ?? rows[0] ?? []).map((_, i) => ({ wch: Math.min(40, Math.max(8, ...rows.map((r) => String(r[i] ?? '').length + 2))) }));
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, sheetName.slice(0, 31));
+  if (sheets.some((s) => s.rtl)) wb.Workbook = { Views: [{ RTL: true }] };
+  const used = new Set<string>();
+  for (const s of sheets) {
+    const ws = XLSX.utils.aoa_to_sheet(s.rows.map((r) => r.map((c) => (c == null ? '' : c))));
+    const width = s.rows.reduce((m, r) => Math.max(m, r.length), 0);
+    ws['!cols'] = Array.from({ length: width }, (_, i) => ({ wch: Math.min(40, s.rows.slice(0, 400).reduce((m, r) => Math.max(m, String(r[i] ?? '').length + 2), 6)) }));
+    // Excel sheet names: at most 31 characters, no []:*?/\ and unique.
+    let name = s.name.replace(/[[\]:*?/\\]/g, ' ').slice(0, 31) || 'Sheet';
+    for (let i = 2; used.has(name.toLowerCase()); i++) name = `${name.slice(0, 28)} ${i}`;
+    used.add(name.toLowerCase());
+    XLSX.utils.book_append_sheet(wb, ws, name);
+  }
   XLSX.writeFile(wb, filename);
 }
+
+export const downloadXLSX = (filename: string, sheetName: string, rows: Cell[][]) => downloadWorkbook(filename, [{ name: sheetName, rows }]);
+
+/** A safe file name part: letters, digits, dashes. */
+export const fileSafe = (s: string) => s.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'export';

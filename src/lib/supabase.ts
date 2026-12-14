@@ -6,10 +6,9 @@ const key: string | undefined =
   env.VITE_SUPABASE_ANON_KEY || env.VITE_SUPABASE_PUBLISHABLE_KEY ||
   env.NEXT_PUBLIC_SUPABASE_ANON_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
 
-export const showDemoAccounts = String(env.VITE_SHOW_DEMO_ACCOUNTS ?? 'true') !== 'false';
-
 // "Keep me signed in": remembered sessions live in localStorage, others only for this tab.
-const REMEMBER_KEY = 'nec-remember';
+// A gate phone should stay signed in so it can keep scanning and uploading offline scans.
+const REMEMBER_KEY = 'att-remember';
 export function setRemember(on: boolean) {
   try { localStorage.setItem(REMEMBER_KEY, on ? '1' : '0'); } catch { /* storage blocked */ }
 }
@@ -29,8 +28,24 @@ const sessionStore = {
   },
 };
 
+// Construction sites often have a weak signal: give up on a request after 25 seconds instead
+// of waiting minutes, so a waiting scan is kept on the phone and tried again later.
+const TIMEOUT_MS = 25_000;
+const fetchWithTimeout: typeof fetch = (input, init) => {
+  const ctl = new AbortController();
+  const outer = init?.signal;
+  if (outer) { if (outer.aborted) ctl.abort(outer.reason); else outer.addEventListener('abort', () => ctl.abort(outer.reason), { once: true }); }
+  const id = setTimeout(() => ctl.abort(new DOMException('Network timeout', 'TimeoutError')), TIMEOUT_MS);
+  return fetch(input, { ...init, signal: ctl.signal })
+    .catch((e: unknown) => { throw ctl.signal.aborted && !outer?.aborted ? new TypeError('Failed to fetch (timeout)') : e; })
+    .finally(() => clearTimeout(id));
+};
+
 export const supabase: SupabaseClient | null = url && key
-  ? createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storage: sessionStore, storageKey: 'nec-attendance-auth' } })
+  ? createClient(url, key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storage: sessionStore, storageKey: 'att-auth' },
+    global: { fetch: fetchWithTimeout },
+  })
   : null;
 
 export const isConfigured = !!supabase;

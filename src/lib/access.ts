@@ -1,72 +1,64 @@
-// Role-based access in the browser. This decides what the UI shows; the database
-// enforces the same rules with Row Level Security (supabase/migrations/*_access.sql).
+// What the signed-in person may do, in the browser. This only decides what the screens show;
+// the database enforces the same rules (supabase/migrations/*_access.sql).
 import { db } from '../data/store';
-import type { Approval, Employee, Office, Perms, Profile, Role } from './types';
+import type { Perm, Profile, Site, Worker } from './types';
 
-export const ROLE_LBL: Record<Role, string> = {
-  owner: 'Owner', hr: 'HR Admin', manager: 'Office Manager', supervisor: 'Supervisor',
-  gatekeeper: 'Gatekeeper', viewer: 'Viewer', employee: 'Employee',
+export const isAdmin = (u: Profile | null | undefined) => !!u && u.active && (u.role === 'owner' || u.role === 'hr');
+
+export function has(u: Profile | null | undefined, p: Perm): boolean {
+  if (!u || !u.active) return false;
+  if (isAdmin(u)) return true;
+  return !!u[p];
+}
+
+/** Site ids where the person has a permission. */
+export function sitesFor(u: Profile | null | undefined, p: Perm | 'any'): string[] {
+  if (!u || !u.active) return [];
+  if (isAdmin(u)) return db.sites.map((s) => s.id);
+  const ok = p === 'any' ? u.scan || u.view : u[p];
+  if (!ok) return [];
+  return u.allSites ? db.sites.map((s) => s.id) : u.sites.filter((id) => db.siteMap[id]);
+}
+export const sitesListFor = (u: Profile | null | undefined, p: Perm | 'any'): Site[] => {
+  const ids = new Set(sitesFor(u, p));
+  return db.sites.filter((s) => ids.has(s.id));
 };
-export const ROLE_DEF: Record<Role, Perms> = {
-  owner: { loc: 1, ot: 1, exp: 1, apr: 1, scan: 1 }, hr: { loc: 1, ot: 1, exp: 1, apr: 1, scan: 1 },
-  manager: { loc: 1, ot: 1, exp: 1, apr: 1, scan: 1 }, supervisor: { loc: 1, ot: 1, exp: 0, apr: 0, scan: 1 },
-  gatekeeper: { loc: 0, ot: 0, exp: 0, apr: 0, scan: 1 }, viewer: { loc: 0, ot: 0, exp: 0, apr: 0, scan: 0 },
-  employee: { loc: 1, ot: 1, exp: 0, apr: 0, scan: 0 },
-};
+export const canOnSite = (u: Profile | null | undefined, p: Perm, siteId: string | null | undefined) =>
+  !!siteId && sitesFor(u, p).includes(siteId);
+export const canOnWorker = (u: Profile | null | undefined, p: Perm, w: Worker) => canOnSite(u, p, w.siteId);
 
-export function scope(u: Profile): Employee[] {
-  const E = db.EMPS;
-  switch (u.role) {
-    case 'owner': case 'hr': return E;
-    case 'manager': case 'viewer': case 'gatekeeper': return E.filter((e) => u.offices.includes(e.officeId));
-    case 'supervisor': return E.filter((e) => e.id === u.empId || e.supId === u.empId);
-    case 'employee': return E.filter((e) => e.id === u.empId);
-  }
-  return [];
+/** Workers this person can see (on sites where they can view or scan). */
+export function visibleWorkers(u: Profile | null | undefined): Worker[] {
+  const ids = new Set(sitesFor(u, 'any'));
+  return db.workers.filter((w) => ids.has(w.siteId));
 }
-export const inScope = (u: Profile, id: number) => scope(u).some((e) => e.id === id);
-export const visibleOffices = (u: Profile): Office[] =>
-  db.OFFICES.filter((o) => u.role === 'owner' || u.role === 'hr' || u.offices.includes(o.id) ||
-    ((u.role === 'supervisor' || u.role === 'employee') && scope(u).some((e) => e.officeId === o.id)));
 
-export function can(u: Profile, p: keyof Perms, empId?: number | null) {
-  if (empId != null && u.empId === empId && (p === 'loc' || p === 'ot')) return true;
-  if (u.role === 'employee') return false;
-  return !!u.perms[p];
-}
-export const canScan = (u: Profile) => !!u.perms.scan && ['owner', 'hr', 'manager', 'supervisor', 'gatekeeper'].includes(u.role);
-export const canApprove = (u: Profile) => ['owner', 'hr', 'manager'].includes(u.role) && !!u.perms.apr;
-export const canExport = (u: Profile) => u.role === 'owner' || u.role === 'hr' || !!u.perms.exp;
-export const canSeeOT = (u: Profile) => u.role === 'owner' || u.role === 'hr' || !!u.perms.ot;
-export const canPhoto = (u: Profile, id: number) => canScan(u) && inScope(u, id);
-export const isAdmin = (u: Profile | null) => !!u && (u.role === 'owner' || u.role === 'hr');
+export type View = 'today' | 'workers' | 'scan' | 'reports' | 'people' | 'settings';
+export interface NavItem { v: View; path: string; icon: string }
 
-const canSeeItem = (u: Profile, it: Approval) => it.type === 'corr' || can(u, 'ot', it.emp);
-export const canDecide = (u: Profile, it: Approval) =>
-  canApprove(u) && inScope(u, it.emp) && canSeeItem(u, it) && (it.emp !== u.empId || u.role === 'owner');
-export function visibleItems(u: Profile) {
-  if (!canApprove(u)) return [];
-  return db.APPROVALS.filter((it) => it.status !== 'void' && inScope(u, it.emp) && canSeeItem(u, it));
-}
-export const pendingCount = (u: Profile) => visibleItems(u).filter((i) => i.status === 'pending' && canDecide(u, i)).length;
-
-export type View = 'myday' | 'dashboard' | 'scan' | 'approvals' | 'reports' | 'badges' | 'settings' | 'access' | 'profile';
-export interface NavItem { v: View; l: string; i: string }
-export function navFor(u: Profile): NavItem[] {
-  const n: NavItem[] = [], g = u.role === 'gatekeeper';
-  if (u.empId) n.push({ v: 'myday', l: 'My day', i: 'day' });
-  if (u.role !== 'employee' && !g) n.push({ v: 'dashboard', l: 'Dashboard', i: 'dash' });
-  if (canScan(u)) n.push({ v: 'scan', l: 'Scan', i: 'scan' });
-  if (canApprove(u)) n.push({ v: 'approvals', l: 'Approvals', i: 'appr' });
-  if (u.role !== 'employee' && !g) n.push({ v: 'reports', l: 'Reports', i: 'rep' });
-  if (['owner', 'hr', 'manager'].includes(u.role)) n.push({ v: 'badges', l: 'Badges', i: 'badge' });
-  if (u.role === 'owner' || u.role === 'hr') { n.push({ v: 'settings', l: 'Settings', i: 'set' }); n.push({ v: 'access', l: 'Access', i: 'acc' }); }
+export function navFor(u: Profile | null | undefined): NavItem[] {
+  const n: NavItem[] = [];
+  if (has(u, 'view')) n.push({ v: 'today', path: '/today', icon: 'dash' });
+  if (has(u, 'scan')) n.push({ v: 'scan', path: '/scan', icon: 'scan' });
+  if (has(u, 'view')) n.push({ v: 'workers', path: '/workers', icon: 'users' });
+  if (has(u, 'view')) n.push({ v: 'reports', path: '/reports', icon: 'rep' });
+  if (isAdmin(u)) n.push({ v: 'people', path: '/people', icon: 'acc' }, { v: 'settings', path: '/settings', icon: 'set' });
   return n;
 }
-export const homeFor = (u: Profile): View => (u.role === 'employee' ? 'myday' : u.role === 'gatekeeper' ? 'scan' : 'dashboard');
+export const homePath = (u: Profile | null | undefined) => navFor(u)[0]?.path ?? '/today';
 
-export const PATHS: Record<Exclude<View, 'profile'>, string> = {
-  myday: '/my-day', dashboard: '/dashboard', scan: '/scan', approvals: '/approvals', reports: '/reports',
-  badges: '/badges', settings: '/settings', access: '/access',
+/** The ready-made access levels shown when giving someone access. */
+export type Preset = 'hr' | 'manager' | 'supervisor' | 'guard' | 'viewer' | 'custom';
+export const PRESETS: Record<'manager' | 'supervisor' | 'guard' | 'viewer', Record<Perm, boolean>> = {
+  manager: { scan: true, view: true, edit: true, workers: true, export: true },
+  supervisor: { scan: true, view: true, edit: false, workers: false, export: false },
+  guard: { scan: true, view: false, edit: false, workers: false, export: false },
+  viewer: { scan: false, view: true, edit: false, workers: false, export: false },
 };
-export const pathFor = (v: View) => (v === 'profile' ? '/dashboard' : PATHS[v]);
+export function presetOf(p: Pick<Profile, 'role' | Perm>): Preset {
+  if (p.role === 'owner' || p.role === 'hr') return 'hr';
+  for (const [k, v] of Object.entries(PRESETS)) {
+    if ((Object.keys(v) as Perm[]).every((x) => !!p[x] === v[x])) return k as Preset;
+  }
+  return 'custom';
+}

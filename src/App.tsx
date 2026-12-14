@@ -1,103 +1,120 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { UIProvider } from './components/Overlay';
-import { Denied } from './components/ui';
+import { Loading } from './components/ui';
+import { t, useLang } from './i18n';
 import AppShell from './layout/AppShell';
-import { db } from './data/store';
-import { homeFor, inScope, navFor, pathFor, type View } from './lib/access';
+import { has, homePath, isAdmin, navFor } from './lib/access';
 import { isConfigured } from './lib/supabase';
+import { Notice } from './pages/auth/AuthLayout';
 import SignIn from './pages/auth/SignIn';
-import Register from './pages/auth/Register';
-import SignedOut from './pages/auth/SignedOut';
-import ResetPassword from './pages/auth/ResetPassword';
-import Setup from './pages/Setup';
+import Welcome from './pages/auth/Welcome';
 
-// Each page is its own chunk, loaded when first opened.
-const MyDay = lazy(() => import('./pages/MyDay'));
-const Dashboard = lazy(() => import('./pages/Dashboard'));
-const Profile = lazy(() => import('./pages/Profile'));
-const Approvals = lazy(() => import('./pages/Approvals'));
-const Reports = lazy(() => import('./pages/Reports'));
-const Settings = lazy(() => import('./pages/Settings'));
-const Access = lazy(() => import('./pages/Access'));
+// Each page is its own file, loaded when first opened.
+const Today = lazy(() => import('./pages/Today'));
 const Scan = lazy(() => import('./pages/Scan'));
-const Badges = lazy(() => import('./pages/Badges'));
+const Workers = lazy(() => import('./pages/Workers'));
+const WorkerPage = lazy(() => import('./pages/WorkerPage'));
+const Cards = lazy(() => import('./pages/Cards'));
+const Reports = lazy(() => import('./pages/Reports'));
+const People = lazy(() => import('./pages/People'));
+const Settings = lazy(() => import('./pages/Settings'));
 
-const Loading = ({ text = 'Loading…' }: { text?: string }) => <div className="auth-loading">{text}</div>;
+const FullLoading = () => <div className="auth-loading"><Loading /></div>;
 
-/** Only people whose role includes this page may open it. */
-function RequireView({ v, children }: { v: View; children: ReactNode }) {
+function Allow({ ok, children }: { ok: boolean; children: ReactNode }) {
   const { me } = useAuth();
-  if (!me) return null;
-  if (!navFor(me).some((n) => n.v === v)) return <Navigate to={pathFor(homeFor(me))} replace />;
+  if (!ok) return <Navigate to={homePath(me)} replace />;
   return <>{children}</>;
-}
-function RequireProfile() {
-  const { me } = useAuth();
-  const { id } = useParams();
-  const emp = db.EMPMAP[Number(id)];
-  if (!me) return null;
-  const n = navFor(me).map((x) => x.v);
-  if (!emp || !inScope(me, emp.id) || !(n.includes('dashboard') || n.includes('myday'))) return <Denied />;
-  return <Profile key={emp.id} emp={emp} />;
 }
 
 function AppRoutes() {
-  const { phase, me, error, signOut } = useAuth();
-  if (phase === 'loading') return <Loading />;
-  if (phase === 'error') return <div className="auth-loading"><div className="card" style={{ maxWidth: 480 }}><h2>Could not load the app</h2><p className="muted small" style={{ margin: '8px 0 12px' }}>{error}</p><button className="btn" onClick={() => location.reload()}>Try again</button></div></div>;
-  if (phase === 'noprofile') return <div className="auth-loading"><div className="card" style={{ maxWidth: 480 }}><h2>No access yet</h2><p className="muted small" style={{ margin: '8px 0 12px' }}>Your sign-in works, but no role has been assigned to it. Ask the Owner or HR Admin to give you access.</p><button className="btn ghost" onClick={() => signOut()}>Sign out</button></div></div>;
+  useLang();
+  const { phase, me, error, signOut, restart } = useAuth();
+  if (phase === 'loading') return <FullLoading />;
+
+  if (phase === 'error') {
+    return (
+      <Notice title={t('load_failed_title')} actions={<>
+        <button className="btn auth-submit" onClick={() => location.reload()}>{t('try_again')}</button>
+        <button className="btn ghost auth-submit" onClick={() => signOut()}>{t('sign_out')}</button>
+      </>}>
+        {t('load_failed_body')}<br /><small className="muted">{error}</small>
+      </Notice>
+    );
+  }
+  if (phase === 'noprofile' || phase === 'inactive') {
+    return (
+      <Notice title={phase === 'inactive' ? t('inactive_title') : t('noprofile_title')}
+        actions={<button className="btn ghost auth-submit" onClick={() => signOut()}>{t('sign_out')}</button>}>
+        {phase === 'inactive' ? t('inactive_body') : t('noprofile_body')}
+      </Notice>
+    );
+  }
 
   if (phase === 'signedout' || !me) {
     return (
       <Routes>
         <Route path="/signin" element={<SignIn />} />
-        <Route path="/register" element={<Register />} />
-        <Route path="/signed-out" element={<SignedOut />} />
-        <Route path="/reset-password" element={<ResetPassword />} />
-        <Route path="*" element={<SignedOutRedirect />} />
+        <Route path="/welcome" element={<Welcome />} />
+        <Route path="*" element={<Navigate to="/signin" replace />} />
       </Routes>
     );
   }
 
-  const home = pathFor(homeFor(me));
+  if (navFor(me).length === 0) {
+    return (
+      <Notice title={t('noaccess_title')} actions={<>
+        <button className="btn auth-submit" onClick={() => restart()}>{t('check_again')}</button>
+        <button className="btn ghost auth-submit" onClick={() => signOut()}>{t('sign_out')}</button>
+      </>}>
+        {t('noaccess_body')}
+      </Notice>
+    );
+  }
+
+  const view = has(me, 'view');
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<FullLoading />}>
       <Routes>
-        <Route path="/reset-password" element={<ResetPassword />} />
+        <Route path="/welcome" element={<Welcome />} />
         <Route element={<AppShell />}>
-          <Route path="/my-day" element={<RequireView v="myday"><MyDay /></RequireView>} />
-          <Route path="/dashboard" element={<RequireView v="dashboard"><Dashboard /></RequireView>} />
-          <Route path="/people/:id" element={<RequireProfile />} />
-          <Route path="/scan" element={<RequireView v="scan"><Scan /></RequireView>} />
-          <Route path="/approvals" element={<RequireView v="approvals"><Approvals /></RequireView>} />
-          <Route path="/reports" element={<RequireView v="reports"><Reports /></RequireView>} />
-          <Route path="/badges" element={<RequireView v="badges"><Badges /></RequireView>} />
-          <Route path="/settings" element={<RequireView v="settings"><Settings /></RequireView>} />
-          <Route path="/access" element={<RequireView v="access"><Access /></RequireView>} />
+          <Route path="/today" element={<Allow ok={view}><Today /></Allow>} />
+          <Route path="/scan" element={<Allow ok={has(me, 'scan')}><Scan /></Allow>} />
+          <Route path="/workers" element={<Allow ok={view}><Workers /></Allow>} />
+          <Route path="/workers/:id" element={<Allow ok={view}><WorkerPage /></Allow>} />
+          <Route path="/cards" element={<Allow ok={has(me, 'workers')}><Cards /></Allow>} />
+          <Route path="/reports" element={<Allow ok={view}><Reports /></Allow>} />
+          <Route path="/people" element={<Allow ok={isAdmin(me)}><People /></Allow>} />
+          <Route path="/settings" element={<Allow ok={isAdmin(me)}><Settings /></Allow>} />
         </Route>
-        <Route path="*" element={<Navigate to={home} replace />} />
+        <Route path="*" element={<Navigate to={homePath(me)} replace />} />
       </Routes>
     </Suspense>
   );
 }
 
-/** After signing out, show the signed-out page once; otherwise go to sign in. */
-function SignedOutRedirect() {
-  const { outEmail } = useAuth();
-  return <Navigate to={outEmail ? '/signed-out' : '/signin'} replace />;
+function NotConfigured() {
+  useLang();
+  return (
+    <Notice title={t('setup_title')}>
+      {t('setup_body')}
+      <pre className="codeblock" dir="ltr">{'VITE_SUPABASE_URL=https://xxxx.supabase.co\nVITE_SUPABASE_ANON_KEY=...'}</pre>
+    </Notice>
+  );
 }
 
 export default function App() {
-  if (!isConfigured) return <Setup />;
+  if (!isConfigured) return <NotConfigured />;
   return (
     <BrowserRouter>
-      <UIProvider>
-        <AuthProvider>
+      {/* AuthProvider outside UIProvider: dialogs are drawn by UIProvider and need the session too. */}
+      <AuthProvider>
+        <UIProvider>
           <AppRoutes />
-        </AuthProvider>
-      </UIProvider>
+        </UIProvider>
+      </AuthProvider>
     </BrowserRouter>
   );
 }

@@ -1,75 +1,84 @@
-// In-memory copy of everything the signed-in person is allowed to see.
-// Loaded from Supabase (Row Level Security decides what arrives), recalculated
-// locally, and written back through src/data/api.ts.
+// In-memory copy of what the signed-in person may see. Row Level Security decides what
+// arrives from Supabase; src/data/api.ts loads and saves it.
 import { useSyncExternalStore } from 'react';
-import type { Approval, AttRecord, DayCalc, Employee, Holiday, Office, Profile, Rules, Scan, Sheet, SignOff } from '../lib/types';
+import type { Att, Holiday, PersonStatus, Profile, Rules, Settings, Site, Worker } from '../lib/types';
 
-export const DEFAULT_S: Rules = {
-  shiftStart: 480, shiftEnd: 1140, lateAfter: 495, breakStart: 780, breakEnd: 840, autoBreakAfter: 300,
-  normalMin: 480, otBlock: 30, otApproveAbove: 180, halfBelow: 240, rateWork: 1.5, rateOff: 2,
+export const DEFAULT_RULES: Rules = {
+  shiftStart: 480, lateAfter: 495, normalMin: 480, breakMin: 60, autoBreakAfter: 300,
+  halfBelow: 240, otBlock: 30, rateWork: 1.5, rateOff: 2,
   workDays: [false, true, true, true, true, true, true],
 };
 
 export const db = {
-  S: structuredClone(DEFAULT_S) as Rules,
-  tz: 'Asia/Dubai',
-  OFFICES: [] as Office[],
-  OFFMAP: {} as Record<string, Office>,
-  HOLIDAYS: [] as Holiday[],
-  EMPS: [] as Employee[],
-  EMPMAP: {} as Record<number, Employee>,
-  USERS: [] as Profile[],
-  REC: new Map<string, AttRecord>(),
-  APPROVALS: [] as Approval[],
-  OTMAP: new Map<string, Approval>(),
-  SIGN: {} as Record<string, SignOff>,
-  SCANS: [] as Scan[],
+  settings: {
+    companyName: 'NEC', companyNameAr: '', codePrefix: 'NEC', timezone: 'Asia/Dubai', dupMinutes: 2,
+    rules: structuredClone(DEFAULT_RULES),
+  } as Settings,
+  sites: [] as Site[],
+  siteMap: {} as Record<string, Site>,
+  workers: [] as Worker[],
+  workerMap: {} as Record<number, Worker>,
+  holidays: [] as Holiday[],
+  people: [] as Profile[],
+  peopleStatus: {} as Record<string, PersonStatus>,
   me: null as Profile | null,
+  /** Attendance by month ('YYYY-MM'), each keyed 'workerId|date'. */
+  months: new Map<string, Map<string, Att>>(),
+  /** Today and yesterday, refreshed often for the Today page. */
+  recent: new Map<string, Att>(),
+  recentAt: 0,
   loaded: false,
+  /** Opened from the copy on this device because there was no internet. */
+  offline: false,
 };
-
-export const CACHE = new Map<string, DayCalc>();
-export const MCACHE = new Map<string, Sheet>();
 
 let version = 0;
 const listeners = new Set<() => void>();
 
-/** Call after any data change: clears calculation caches and re-renders subscribers. */
+/** Call after any change: re-renders everything that uses useDb(). */
 export function bump() {
-  CACHE.clear();
-  MCACHE.clear();
   version++;
   listeners.forEach((l) => l());
 }
 
-export function setOffices(list: Office[]) {
-  db.OFFICES = list.slice().sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0) || a.name.localeCompare(b.name));
-  db.OFFMAP = {};
-  db.OFFICES.forEach((o) => (db.OFFMAP[o.id] = o));
+export function useDb() {
+  return useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => version);
 }
-export function setEmployees(list: Employee[]) {
-  db.EMPS = list.slice().sort((a, b) => a.id - b.id);
-  db.EMPMAP = {};
-  db.EMPS.forEach((e) => (db.EMPMAP[e.id] = e));
+
+export function setSites(list: Site[]) {
+  db.sites = list.slice().sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name));
+  db.siteMap = Object.fromEntries(db.sites.map((s) => [s.id, s]));
 }
-export function setApprovals(list: Approval[]) {
-  db.APPROVALS = list;
-  db.OTMAP = new Map();
-  for (const a of list) if (a.type === 'ot') db.OTMAP.set(a.emp + '|' + a.date, a);
+export function setWorkers(list: Worker[]) {
+  db.workers = list.slice().sort((a, b) => a.name.localeCompare(b.name));
+  db.workerMap = Object.fromEntries(db.workers.map((w) => [w.id, w]));
+}
+export function upsertWorker(w: Worker) {
+  const i = db.workers.findIndex((x) => x.id === w.id);
+  if (i >= 0) db.workers[i] = w; else db.workers.push(w);
+  setWorkers(db.workers);
+}
+
+/** Put attendance rows into the month cache and today's cache. */
+export function putAtt(rows: Att[]) {
+  for (const r of rows) {
+    const ym = r.d.slice(0, 7);
+    let m = db.months.get(ym);
+    if (!m) { m = new Map(); db.months.set(ym, m); }
+    m.set(r.w + '|' + r.d, r);
+  }
+}
+export function dropAtt(w: number, d: string) {
+  db.months.get(d.slice(0, 7))?.delete(w + '|' + d);
+  db.recent.delete(w + '|' + d);
+}
+export function getAtt(w: number, d: string): Att | undefined {
+  return db.recent.get(w + '|' + d) ?? db.months.get(d.slice(0, 7))?.get(w + '|' + d);
 }
 
 export function resetStore() {
-  db.S = structuredClone(DEFAULT_S);
-  db.OFFICES = []; db.OFFMAP = {}; db.HOLIDAYS = []; db.EMPS = []; db.EMPMAP = {}; db.USERS = [];
-  db.REC = new Map(); db.APPROVALS = []; db.OTMAP = new Map(); db.SIGN = {}; db.SCANS = [];
-  db.me = null; db.loaded = false;
+  db.sites = []; db.siteMap = {}; db.workers = []; db.workerMap = {}; db.holidays = [];
+  db.people = []; db.peopleStatus = {}; db.me = null; db.months = new Map(); db.recent = new Map();
+  db.recentAt = 0; db.loaded = false; db.offline = false;
   bump();
-}
-
-/** Re-render when the data changes. Returns a number that changes on every update. */
-export function useDb() {
-  return useSyncExternalStore(
-    (cb) => { listeners.add(cb); return () => listeners.delete(cb); },
-    () => version,
-  );
 }

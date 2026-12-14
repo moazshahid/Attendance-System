@@ -1,27 +1,17 @@
-// Printed QR badges. The token carries a version number, so replacing a lost
-// badge (badge_ver + 1) makes the old QR code stop working.
+// The QR code printed on each worker's card. It holds only a random token ("ATS:" + 32
+// characters) that the server looks up, so a card cannot be made up from an employee number.
+// Replacing a card makes a new token; the old card is then refused at the gate.
 import qrcode from 'qrcode-generator';
-import { db } from '../data/store';
-import { hstr } from './format';
-import type { Employee } from './types';
 
-const badgeSig = (code: string, ver: number | string) => ('000000' + hstr('K9|' + code + '|' + ver).toString(16)).slice(-6);
-export const badgeToken = (e: Employee, ver?: number) => {
-  const v = ver == null ? e.badgeVer : ver;
-  return `NECB:${e.code}:${v}:${badgeSig(e.code, v)}`;
-};
+export const qrText = (token: string) => `ATS:${token}`;
 
-export type BadgeCheck = { ok: true; emp: Employee } | { ok: false; reason: 'unreadable' | 'invalid' | 'revoked'; emp?: Employee };
-export function parseBadge(text: string): BadgeCheck {
-  const m = /^NECB:(NEC-\d{4}):(\d+):([0-9a-f]{6})$/.exec(String(text || '').trim());
-  if (!m) return { ok: false, reason: 'unreadable' };
-  const emp = db.EMPS.find((e) => e.code === m[1]);
-  if (!emp || badgeSig(m[1], m[2]) !== m[3]) return { ok: false, reason: 'invalid' };
-  if (+m[2] !== emp.badgeVer) return { ok: false, reason: 'revoked', emp };
-  return { ok: true, emp };
+/** The token inside a scanned QR code, or null if it is not one of our cards. */
+export function tokenFromQr(text: string): string | null {
+  const m = /^ATS:([0-9a-f]{32})$/i.exec(String(text || '').trim());
+  return m ? m[1].toLowerCase() : null;
 }
 
-/** QR code as an SVG path (no canvas needed, prints sharply). */
+/** QR code as an SVG path (prints sharply at any size). */
 export function qrPath(text: string): { size: number; d: string } | null {
   try {
     const qr = qrcode(0, 'M');

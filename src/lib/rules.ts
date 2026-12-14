@@ -1,125 +1,126 @@
-// Attendance rules: turns raw check-in/out records into daily status, normal
-// hours, overtime and paid days. Everything shown in the app comes from here.
-import { CACHE, MCACHE, db } from '../data/store';
+// Attendance rules: turns a worker's stored day into a status, working hours and overtime.
+// Every number on every screen and export comes from here.
+import { db, getAtt } from '../data/store';
 import { curMin, today } from './clock';
-import { daysIn, dow, pad } from './format';
-import type { DayCalc, DayType, Employee, Holiday, MonthTotals, Sheet } from './types';
+import { addDays, daysIn, dow, pad } from './format';
+import type { Att, DayCalc, DayKind, Holiday, MonthTotals, Sheet, Worker } from './types';
 
-export function holidayOn(date: string, oid: string): Holiday | null {
-  for (const h of db.HOLIDAYS) {
-    if (h.offices !== 'all' && !h.offices.includes(oid)) continue;
-    if (h.yearly) { const md = date.slice(5); if (md >= h.from.slice(5) && md <= h.to.slice(5)) return h; }
-    else if (date >= h.from && date <= h.to) return h;
+/** A check-in older than this with no check-out is "missing check-out", not "on site". */
+export const OPEN_SHIFT_MIN = 20 * 60;
+
+export function holidayOn(date: string, siteId: string): Holiday | null {
+  for (const h of db.holidays) {
+    if (h.sites && !h.sites.includes(siteId)) continue;
+    if (h.yearly) {
+      const md = date.slice(5), a = h.from.slice(5), b = h.to.slice(5);
+      if (a <= b ? md >= a && md <= b : md >= a || md <= b) return h;
+    } else if (date >= h.from && date <= h.to) return h;
   }
   return null;
 }
-export const isWorkDay = (date: string) => !!db.S.workDays[dow(date)];
-export function dayType(date: string, oid: string): DayType {
-  const h = holidayOn(date, oid);
-  if (h) return { t: 'holiday', h };
-  if (!isWorkDay(date)) return { t: 'off' };
-  return { t: 'work' };
+export const isWorkDay = (date: string) => !!db.settings.rules.workDays[dow(date)];
+export function dayKind(date: string, siteId: string): { kind: DayKind; holiday: Holiday | null } {
+  const h = holidayOn(date, siteId);
+  if (h) return { kind: 'holiday', holiday: h };
+  return { kind: isWorkDay(date) ? 'work' : 'off', holiday: null };
 }
 
-export function calcDay(emp: Employee, date: string): DayCalc {
-  const S = db.S, TODAY = today();
-  const ck = emp.id + '|' + date, isToday = date === TODAY;
-  if (!isToday) { const c = CACHE.get(ck); if (c) return c; }
-  const rec = db.REC.get(ck), dt = dayType(date, emp.officeId), off = dt.t !== 'work', nowM = curMin();
+/** Is this record a shift still open now (checked in, not out, started under 20 hours ago)? */
+export function isOpenNow(rec: Att | undefined): boolean {
+  if (!rec || rec.kind !== 'work' || rec.in == null || rec.out != null) return false;
+  const T = today();
+  if (rec.d !== T && rec.d !== addDays(T, -1)) return false;
+  const nowRel = curMin() + (rec.d === T ? 0 : 1440);
+  return nowRel - rec.in < OPEN_SHIFT_MIN && nowRel >= rec.in;
+}
+
+export function calcDay(w: Worker, date: string, rec: Att | undefined = getAtt(w.id, date)): DayCalc {
+  const R = db.settings.rules, T = today();
+  const { kind, holiday } = dayKind(date, w.siteId);
+  const off = kind !== 'work';
+  const workday = isWorkDay(date);
   const r: DayCalc = {
-    emp, date, dt, off, rec, status: 'absent', paid: 0, inMin: null, outMin: null, breakMin: 0, netMin: 0, normalMin: 0,
-    otFull: 0, otMin: 0, otPend: 0, late: false, outside: false, live: false, missing: false, flags: [], am: {}, pm: {}, workday: isWorkDay(date),
+    w, date, kind, holiday, rec, status: 'absent', paid: 0, inMin: null, outMin: null,
+    breakMin: 0, netMin: 0, normalMin: 0, otMin: 0, late: false, onsite: false, missing: false,
   };
-  if (date > TODAY) r.status = 'future';
-  else if (rec && rec.type === 'leave' && !dt.h) { r.status = 'leave'; r.paid = r.workday ? 1 : 0; r.leave = rec.leave; }
-  else if (rec && rec.type === 'absent' && !off) r.status = 'absent';
-  else if (rec && rec.type === 'work' && rec.in != null) {
+  const employed = (!w.joinedOn || date >= w.joinedOn) && (!w.leftOn || date <= w.leftOn);
+
+  if (rec && rec.kind === 'work' && rec.in != null) {
     r.inMin = rec.in;
     let out = rec.out;
-    if (out == null) { if (isToday) { out = Math.max(nowM, rec.in); r.live = true; } else r.missing = true; }
+    if (out == null) {
+      if (isOpenNow(rec)) { r.onsite = true; out = curMin() + (rec.d === T ? 0 : 1440); }
+      else r.missing = true;
+    }
     if (!r.missing && out != null) {
       r.outMin = out;
       const gross = Math.max(0, out - rec.in);
-      let br = 0;
-      if (rec.bs != null) { const be = rec.be != null ? rec.be : r.live ? Math.max(nowM, rec.bs) : rec.bs; br = Math.max(0, Math.min(be - rec.bs, gross)); }
-      else br = gross > S.autoBreakAfter ? S.breakEnd - S.breakStart : 0;
-      r.breakMin = br; r.netMin = Math.max(0, gross - br);
-      if (off) { r.normalMin = 0; r.otFull = Math.floor(r.netMin / S.otBlock) * S.otBlock; }
-      else { r.normalMin = Math.min(r.netMin, S.normalMin); r.otFull = Math.floor(Math.max(0, r.netMin - S.normalMin) / S.otBlock) * S.otBlock; }
-      if (r.otFull > S.otApproveAbove) {
-        const it = db.OTMAP.get(ck);
-        if (it && it.status === 'approved') r.otMin = r.otFull;
-        else { r.otMin = S.otApproveAbove; r.otPend = r.otFull - S.otApproveAbove; r.otItem = it; }
-      } else r.otMin = r.otFull;
+      r.breakMin = gross > R.autoBreakAfter ? Math.min(R.breakMin, gross) : 0;
+      r.netMin = Math.max(0, gross - r.breakMin);
+      if (off) { r.normalMin = 0; r.otMin = Math.floor(r.netMin / R.otBlock) * R.otBlock; }
+      else { r.normalMin = Math.min(r.netMin, R.normalMin); r.otMin = Math.floor(Math.max(0, r.netMin - R.normalMin) / R.otBlock) * R.otBlock; }
     }
-    r.late = !off && rec.in > S.lateAfter;
-    const o = db.OFFMAP[emp.officeId];
-    r.outside = !!(o && ((rec.li && rec.li.dist != null && rec.li.dist > o.radius) || (rec.lo && rec.lo.dist != null && rec.lo.dist > o.radius)));
+    r.late = !off && rec.in > R.lateAfter;
     if (r.missing) r.status = 'missing';
+    else if (r.onsite) r.status = 'onsite';
     else if (off) r.status = 'workedoff';
-    else if (r.live) r.status = 'live';
-    else if (r.netMin < S.halfBelow) r.status = 'half';
+    else if (r.netMin < R.halfBelow) r.status = 'half';
     else r.status = r.late ? 'late' : 'present';
-    if (dt.t === 'holiday') r.paid = r.workday ? 1 : 0;
-    else if (dt.t === 'off') r.paid = 0;
+    if (kind === 'holiday') r.paid = workday ? 1 : 0;
+    else if (kind === 'off') r.paid = 0;
     else r.paid = r.status === 'half' ? 0.5 : 1;
-    if (r.late) r.flags.push('late');
-    if (r.missing) r.flags.push('missing');
-    if (r.outside) r.flags.push('outside');
-    if (r.otMin > 0) r.flags.push('ot');
-    if (r.otPend > 0) r.flags.push('otpend');
-    if (rec.corrected) r.flags.push('corrected');
-    if (rec.bs != null) { r.am = { in: rec.in, out: rec.bs }; r.pm = { in: rec.be, out: r.missing ? null : rec.out }; }
-    else if (!r.missing && r.breakMin > 0 && rec.out != null && rec.out > S.breakEnd && rec.in < S.breakStart) { r.am = { in: rec.in, out: S.breakStart }; r.pm = { in: S.breakEnd, out: rec.out }; }
-    else { r.am = { in: rec.in, out: r.missing || r.live ? null : rec.out }; r.pm = {}; }
+    return r;
   }
-  else if (dt.t === 'holiday') { r.status = 'holiday'; r.paid = r.workday ? 1 : 0; }
-  else if (dt.t === 'off') r.status = 'off';
-  else if (isToday) r.status = 'notin';
-  else r.status = 'absent';
-  if (!isToday) CACHE.set(ck, r);
+  if (date > T) { r.status = 'future'; return r; }
+  if (!employed) { r.status = 'notyet'; return r; }
+  if (rec && rec.kind === 'leave') {
+    r.status = kind === 'holiday' ? 'holiday' : off ? 'off' : 'leave';
+    r.paid = workday && (kind === 'holiday' || rec.leave !== 'unpaid') ? 1 : 0;
+    return r;
+  }
+  if (kind === 'holiday') { r.status = 'holiday'; r.paid = workday ? 1 : 0; return r; }
+  if (kind === 'off') { r.status = 'off'; return r; }
+  r.status = date === T && !(rec && rec.kind === 'absent') ? 'notin' : 'absent';
   return r;
 }
 
-export type Bucket = 'present' | 'late' | 'absent' | 'leave' | 'notin' | 'none';
-export function bucket(r: DayCalc): Bucket {
+export function emptyTotals(): MonthTotals {
+  return { present: 0, late: 0, half: 0, absent: 0, leave: 0, holiday: 0, missing: 0, worked: 0, workDays: 0, paid: 0, normal: 0, otWork: 0, otOff: 0, ot: 0, total: 0 };
+}
+
+export function addDay(t: MonthTotals, r: DayCalc) {
+  if (r.status === 'future' || r.status === 'notyet') return;
+  if (r.kind === 'work') t.workDays++;
+  if (r.inMin != null) t.worked++;
+  t.paid += r.paid;
+  t.normal += r.normalMin;
+  if (r.kind === 'work') t.otWork += r.otMin; else t.otOff += r.otMin;
   switch (r.status) {
-    case 'leave': return 'leave';
-    case 'absent': return 'absent';
-    case 'notin': return 'notin';
-    case 'off': case 'holiday': case 'future': return 'none';
-    default: return r.late ? 'late' : 'present';
+    case 'present': case 'onsite': t.present++; break;
+    case 'late': t.present++; t.late++; break;
+    case 'half': t.half++; break;
+    case 'absent': t.absent++; break;
+    case 'leave': t.leave++; break;
+    case 'holiday': t.holiday++; break;
+    case 'missing': t.missing++; break;
+    default: break;
   }
+  if (r.status === 'onsite' && r.late) t.late++;
 }
+export function finish(t: MonthTotals) { t.ot = t.otWork + t.otOff; t.total = t.normal + t.ot; return t; }
 
-export function sheet(emp: Employee, ym: string): Sheet {
-  const S = db.S, cur = ym === today().slice(0, 7), ck = emp.id + '|' + ym;
-  if (!cur) { const c = MCACHE.get(ck); if (c) return c; }
-  const n = daysIn(ym), days: DayCalc[] = [];
-  const t = { normal: 0, otWork: 0, otOff: 0, otPend: 0, paid: 0, present: 0, late: 0, absent: 0, leave: 0, half: 0, holiday: 0, missing: 0, outside: 0, worked: 0, workDays: 0 } as MonthTotals;
+/** One worker's month. */
+export function sheet(w: Worker, ym: string): Sheet {
+  const n = daysIn(ym), days: DayCalc[] = [], t = emptyTotals();
   for (let d = 1; d <= n; d++) {
-    const date = ym + '-' + pad(d), r = calcDay(emp, date);
+    const r = calcDay(w, `${ym}-${pad(d)}`);
     days.push(r);
-    if (r.status === 'future') continue;
-    t.normal += r.normalMin; if (r.off) t.otOff += r.otMin; else t.otWork += r.otMin; t.otPend += r.otPend; t.paid += r.paid;
-    if (r.inMin != null) t.worked++;
-    if (r.workday && r.dt.t === 'work') t.workDays++;
-    const b = bucket(r); if (b === 'present') t.present++; if (b === 'late') t.late++;
-    if (r.status === 'absent') t.absent++; if (r.status === 'leave') t.leave++; if (r.status === 'half') t.half++;
-    if (r.status === 'holiday') t.holiday++; if (r.status === 'missing') t.missing++; if (r.outside) t.outside++;
+    addDay(t, r);
   }
-  t.ot = t.otWork + t.otOff; t.total = t.normal + t.ot; t.wOT = t.otWork * S.rateWork + t.otOff * S.rateOff; t.wTotal = t.normal + t.wOT;
-  const out = { days, t };
-  if (!cur) MCACHE.set(ck, out);
-  return out;
+  return { days, t: finish(t) };
 }
 
-/** Fingerprint of a month's totals, stored with a sign-off to spot later changes. */
-export const sigOf = (t: MonthTotals) => [t.normal, t.ot, t.paid].join('/');
+/** Overtime value in "normal hours", using the pay rates in Settings. */
+export const otValue = (t: MonthTotals) => t.otWork * db.settings.rules.rateWork + t.otOff * db.settings.rules.rateOff;
 
-export function managerOf(oid: string) {
-  const o = db.OFFMAP[oid];
-  return { id: o && o.managerId, name: 'Office Manager, ' + (o ? o.name : '') };
-}
-
-export const LEAVES = ['Sick leave', 'Casual leave', 'Annual leave'];
+export const LEAVE_TYPES = ['sick', 'annual', 'unpaid', 'other'] as const;

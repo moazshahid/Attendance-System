@@ -1,139 +1,193 @@
+// Monthly report for any month: totals per worker, and the Excel file HR sends to payroll.
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
-import { useUI } from '../components/Overlay';
-import { Empty, Field, MonthTabs, PageHead, Tabs } from '../components/ui';
+import { Icon } from '../components/Icon';
+import { Empty, Loading, MonthPicker, PageHead, SiteSelect, StatCard, WorkerPhoto, errText, siteName, companyName } from '../components/ui';
+import { loadMonth } from '../data/api';
 import { db, useDb } from '../data/store';
-import { useRefresh, vs } from '../data/viewState';
-import { canExport, canSeeOT, scope, visibleOffices } from '../lib/access';
-import { lastMonth, months } from '../lib/clock';
-import { downloadCSV, downloadXLSX, type Cell } from '../lib/exports';
-import { fmtH, monthName } from '../lib/format';
+import { getLang, t, useLang } from '../i18n';
+import { has, sitesFor, sitesListFor } from '../lib/access';
+import { thisMonth } from '../lib/clock';
+import { downloadCSV, downloadWorkbook, fileSafe, type Cell } from '../lib/exports';
+import { dayName, daysIn, dow, fmtH, fmtHM, monthName, num, pad } from '../lib/format';
 import { sheet } from '../lib/rules';
-import type { Employee, MonthTotals, Profile } from '../lib/types';
+import { dayCode, dayHeader, dayRow, hrs, legendRows, totalsHeader, totalsRow } from '../lib/sheetRows';
+import type { Sheet, Worker } from '../lib/types';
 
-type Row = { e: Employee; t: MonthTotals };
-type Sum = Partial<Record<'normal' | 'ot' | 'wOT' | 'paid' | 'late' | 'absent' | 'leave' | 'present' | 'total', number>>;
-const sumT = (rs: Row[]) => rs.reduce((a: Sum, x) => { for (const k of ['normal', 'ot', 'wOT', 'paid', 'late', 'absent', 'leave', 'present', 'total'] as const) a[k] = (a[k] || 0) + x.t[k]; return a; }, {});
-const att = (t: Sum | MonthTotals) => (t.present || 0) + (t.late || 0);
-
-function repData(u: Profile) {
-  const r = vs.rep, offs = visibleOffices(u).filter((o) => r.office === 'all' || o.id === r.office);
-  const rows: Row[] = scope(u).filter((e) => offs.some((o) => o.id === e.officeId)).map((e) => ({ e, t: sheet(e, r.ym).t }));
-  return { offs, rows };
-}
-
-function exportRows(u: Profile): Cell[][] {
-  const { offs, rows } = repData(u), r = vs.rep, cOT = canSeeOT(u);
-  const title: Cell[] = ['Month ' + monthName(r.ym)];
-  if (r.by === 'office') {
-    const hd: Cell[] = ['Office', 'Staff', 'Days attended', 'Late days', 'Absent days', 'Leave days', 'Paid days', 'Normal hours'];
-    if (cOT) hd.push('Overtime hours', 'Weighted OT hours');
-    return [title, hd, ...offs.map((o) => {
-      const rs = rows.filter((x) => x.e.officeId === o.id), t = sumT(rs);
-      const a: Cell[] = [o.name, rs.length, att(t), t.late || 0, t.absent || 0, t.leave || 0, +(t.paid || 0).toFixed(1), +fmtH(t.normal || 0)];
-      if (cOT) a.push(+fmtH(t.ot || 0), +fmtH(t.wOT || 0));
-      return a;
-    })];
-  }
-  const hd: Cell[] = ['Code', 'Employee', 'Office', 'Days attended', 'Late days', 'Absent days', 'Leave days', 'Paid days', 'Normal hours'];
-  if (cOT) hd.push('Overtime hours', 'Weighted OT hours');
-  return [title, hd, ...rows.map((x) => {
-    const t = x.t, a: Cell[] = [x.e.code, x.e.name, db.OFFMAP[x.e.officeId]?.name, att(t), t.late, t.absent, t.leave, +t.paid.toFixed(1), +fmtH(t.normal)];
-    if (cOT) a.push(+fmtH(t.ot), +fmtH(t.wOT));
-    return a;
-  })];
-}
+type SortKey = 'name' | 'present' | 'absent' | 'late' | 'ot' | 'total';
+const SITE_KEY = 'att-reports-site';
 
 export default function Reports() {
-  useDb();
-  const refresh = useRefresh();
+  useDb(); useLang();
   const { me } = useAuth();
-  const { toast } = useUI();
   const nav = useNavigate();
-  if (!me) return null;
-  const r = vs.rep;
-  if (!months().includes(r.ym)) r.ym = lastMonth();
-  const { offs, rows } = repData(me), cOT = canSeeOT(me), cExp = canExport(me) && !!me.perms.exp && me.role !== 'employee';
-  const S = db.S;
-  const fname = `attendance-${r.by === 'office' ? 'by-office' : 'by-employee'}-${r.ym}`;
+  const sites = sitesListFor(me, 'view');
+  const [ym, setYm] = useState(thisMonth());
+  const [site, setSiteState] = useState(() => {
+    const s = sessionStorage.getItem(SITE_KEY);
+    return s && (s === 'all' || sites.some((x) => x.id === s)) ? s : sites.length === 1 ? sites[0].id : 'all';
+  });
+  const setSite = (s: string) => { setSiteState(s); sessionStorage.setItem(SITE_KEY, s); };
+  const [q, setQ] = useState('');
+  const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: 'name', desc: false });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const canExport = has(me, 'export');
 
-  let table;
-  if (r.by === 'office') {
-    const T = sumT(rows);
-    table = offs.length ? (
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Office</th><th className="r">Staff</th><th className="r">Days attended</th><th className="r">Late days</th><th className="r">Absent days</th><th className="r">Leave days</th><th className="r">Paid days</th><th className="r">Normal hrs</th>{cOT && <><th className="r">Overtime hrs</th><th className="r">Weighted OT hrs</th></>}</tr></thead>
-          <tbody>
-            {offs.map((o) => {
-              const rs = rows.filter((x) => x.e.officeId === o.id), t = sumT(rs);
-              return <tr key={o.id}><td><b>{o.name}</b></td><td className="r num">{rs.length}</td><td className="r num">{att(t)}</td><td className="r num">{t.late || 0}</td><td className="r num">{t.absent || 0}</td><td className="r num">{t.leave || 0}</td><td className="r num">{+(t.paid || 0).toFixed(1)}</td><td className="r num">{fmtH(t.normal || 0)}</td>{cOT && <><td className="r num">{fmtH(t.ot || 0)}</td><td className="r num">{fmtH(t.wOT || 0)}</td></>}</tr>;
-            })}
-          </tbody>
-          <tfoot><tr><td>All shown</td><td className="r num">{rows.length}</td><td className="r num">{att(T)}</td><td className="r num">{T.late || 0}</td><td className="r num">{T.absent || 0}</td><td className="r num">{T.leave || 0}</td><td className="r num">{+(T.paid || 0).toFixed(1)}</td><td className="r num">{fmtH(T.normal || 0)}</td>{cOT && <><td className="r num">{fmtH(T.ot || 0)}</td><td className="r num">{fmtH(T.wOT || 0)}</td></>}</tr></tfoot>
-        </table>
-      </div>
-    ) : <Empty card title="No offices to show" />;
-  } else {
-    const keyFn: Record<string, (x: Row) => string | number> = {
-      name: (x) => x.e.name, code: (x) => x.e.id, office: (x) => db.OFFMAP[x.e.officeId]?.name ?? '', att: (x) => att(x.t), late: (x) => x.t.late,
-      absent: (x) => x.t.absent, leave: (x) => x.t.leave, paid: (x) => x.t.paid, normal: (x) => x.t.normal, ot: (x) => x.t.ot, w: (x) => x.t.wOT,
-    };
-    const key = keyFn[r.sort] ?? keyFn.name;
-    const sorted = rows.slice().sort((a, b) => { const A = key(a), B = key(b); return (A < B ? -1 : A > B ? 1 : 0) * r.dir; });
-    const T = sumT(rows);
-    const th = (k: string, l: string, rt?: boolean) => (
-      <th className={`sortable ${rt ? 'r' : ''}`} aria-sort={r.sort === k ? (r.dir > 0 ? 'ascending' : 'descending') : 'none'}
-        onClick={() => { if (r.sort === k) r.dir = -r.dir; else { r.sort = k; r.dir = 1; } refresh(); }}>
-        {l}{r.sort === k ? (r.dir > 0 ? ' ▲' : ' ▼') : ''}
-      </th>
-    );
-    table = rows.length ? (
-      <>
-        <div className="table-wrap" style={{ maxHeight: '70vh' }}>
-          <table>
-            <thead><tr>{th('name', 'Employee')}{th('office', 'Office')}{th('att', 'Attended', true)}{th('late', 'Late', true)}{th('absent', 'Absent', true)}{th('leave', 'Leave', true)}{th('paid', 'Paid days', true)}{th('normal', 'Normal hrs', true)}{cOT && <>{th('ot', 'OT hrs', true)}{th('w', 'Weighted OT', true)}</>}</tr></thead>
-            <tbody>
-              {sorted.slice(0, r.shown).map((x) => (
-                <tr key={x.e.id} className="clickable" onClick={() => { vs.from = 'reports'; vs.prof.hl = null; vs.prof.ym = r.ym; nav(`/people/${x.e.id}`); }}>
-                  <td><b>{x.e.name}</b><div className="small muted">{x.e.code}</div></td><td>{db.OFFMAP[x.e.officeId]?.name}</td>
-                  <td className="r num">{att(x.t)}</td><td className="r num">{x.t.late}</td><td className="r num">{x.t.absent}</td><td className="r num">{x.t.leave}</td>
-                  <td className="r num">{+x.t.paid.toFixed(1)}</td><td className="r num">{fmtH(x.t.normal)}</td>
-                  {cOT && <><td className="r num">{fmtH(x.t.ot)}</td><td className="r num">{fmtH(x.t.wOT)}</td></>}
-                </tr>
-              ))}
-            </tbody>
-            <tfoot><tr><td colSpan={2}>All {rows.length} shown</td><td className="r num">{att(T)}</td><td className="r num">{T.late}</td><td className="r num">{T.absent}</td><td className="r num">{T.leave}</td><td className="r num">{+(T.paid || 0).toFixed(1)}</td><td className="r num">{fmtH(T.normal || 0)}</td>{cOT && <><td className="r num">{fmtH(T.ot || 0)}</td><td className="r num">{fmtH(T.wOT || 0)}</td></>}</tr></tfoot>
-          </table>
-        </div>
-        {sorted.length > r.shown && <div style={{ marginTop: 10 }}><button className="btn alt sm" onClick={() => { r.shown += 40; refresh(); }}>Show more ({sorted.length - r.shown} left)</button></div>}
-      </>
-    ) : <Empty card title="No employees to show" />;
+  useEffect(() => {
+    let live = true;
+    setBusy(true);
+    loadMonth(ym).then(() => { if (live) setErr(''); }).catch((e) => { if (live) setErr(errText(e)); }).finally(() => { if (live) setBusy(false); });
+    return () => { live = false; };
+  }, [ym]);
+
+  const viewIds = useMemo(() => new Set(sitesFor(me, 'view')), [me, db.sites]); // eslint-disable-line react-hooks/exhaustive-deps
+  const monthData = db.months.get(ym);
+  const first = `${ym}-01`, last = `${ym}-${pad(daysIn(ym))}`;
+
+  const rows = useMemo(() => {
+    if (!monthData) return [] as { w: Worker; s: Sheet }[];
+    const withRecords = new Set([...monthData.values()].map((a) => a.w));
+    const out: { w: Worker; s: Sheet }[] = [];
+    for (const w of db.workers) {
+      if (!viewIds.has(w.siteId) || (site !== 'all' && w.siteId !== site)) continue;
+      // Workers employed during the month, or with any attendance in it.
+      const employed = (!w.joinedOn || w.joinedOn <= last) && (w.status === 'active' || !w.leftOn || w.leftOn >= first);
+      if (!employed && !withRecords.has(w.id)) continue;
+      out.push({ w, s: sheet(w, ym) });
+    }
+    return out;
+  }, [monthData, db.workers, site, viewIds, ym]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const ql = q.trim().toLowerCase();
+  const list = rows.filter(({ w }) => !ql || w.name.toLowerCase().includes(ql) || w.code.toLowerCase().includes(ql) || w.trade.toLowerCase().includes(ql));
+  const val = (r: { w: Worker; s: Sheet }): number | string => {
+    switch (sort.k) {
+      case 'present': return r.s.t.present; case 'absent': return r.s.t.absent; case 'late': return r.s.t.late;
+      case 'ot': return r.s.t.ot; case 'total': return r.s.t.total; default: return r.w.name.toLowerCase();
+    }
+  };
+  list.sort((a, b) => { const x = val(a), y = val(b); const c = x < y ? -1 : x > y ? 1 : 0; return (sort.desc ? -c : c) || a.w.name.localeCompare(b.w.name); });
+
+  const sum = list.reduce((a, { s }) => {
+    a.present += s.t.present; a.absent += s.t.absent; a.late += s.t.late; a.leave += s.t.leave; a.missing += s.t.missing;
+    a.paid += s.t.paid; a.normal += s.t.normal; a.ot += s.t.ot; a.total += s.t.total; return a;
+  }, { present: 0, absent: 0, late: 0, leave: 0, missing: 0, paid: 0, normal: 0, ot: 0, total: 0 });
+
+  const th = (k: SortKey, label: string, cls = 'r') => (
+    <th className={`sortable ${cls}`} onClick={() => setSort({ k, desc: sort.k === k ? !sort.desc : k !== 'name' })} aria-sort={sort.k === k ? (sort.desc ? 'descending' : 'ascending') : 'none'}>
+      {label}{sort.k === k ? (sort.desc ? ' ↓' : ' ↑') : ''}
+    </th>
+  );
+
+  const siteLabel = site === 'all' ? t('all_sites') : siteName(site, db.siteMap);
+  const fileBase = `attendance-${ym}-${fileSafe(site === 'all' ? 'all-sites' : siteLabel)}`;
+
+  async function exportExcel() {
+    setExporting(true);
+    try {
+      const title: Cell[][] = [[`${companyName()} — ${t('monthly_attendance')}`], [`${t('month')}: ${monthName(ym)}`, `${t('site')}: ${siteLabel}`, `${t('workers_n', { n: list.length })}`], []];
+      const summary: Cell[][] = [...title, totalsHeader(), ...list.map(({ w, s }) => totalsRow(w, s.t))];
+      const n = daysIn(ym);
+      const gridHead: Cell[] = [t('employee_no'), t('full_name'), t('site')];
+      for (let d = 1; d <= n; d++) gridHead.push(`${d} ${dayName(dow(`${ym}-${pad(d)}`)).slice(0, getLang() === 'ar' ? 3 : 2)}`);
+      gridHead.push(t('days_present'), t('days_absent'), t('overtime_h'));
+      const grid: Cell[][] = [...title, gridHead, ...list.map(({ w, s }) => [
+        w.code, w.name, siteName(w.siteId, db.siteMap), ...s.days.map(dayCode), s.t.present, s.t.absent, hrs(s.t.ot),
+      ]), ...legendRows()];
+      const details: Cell[][] = [[t('employee_no'), t('full_name'), ...dayHeader()]];
+      for (const { w, s } of list) {
+        for (const c of s.days) {
+          if (c.status === 'future' || c.status === 'notyet' || (c.status === 'off' && !c.rec)) continue;
+          details.push([w.code, w.name, ...dayRow(c)]);
+        }
+      }
+      await downloadWorkbook(`${fileBase}.xlsx`, [
+        { name: t('sheet_summary'), rows: summary, rtl: getLang() === 'ar' },
+        { name: t('sheet_grid'), rows: grid },
+        { name: t('sheet_details'), rows: details },
+      ]);
+    } finally { setExporting(false); }
   }
+  const exportCsv = () => downloadCSV(`${fileBase}.csv`, [totalsHeader(), ...list.map(({ w, s }) => totalsRow(w, s.t))]);
 
   return (
     <>
-      <PageHead title="Reports" sub="Monthly summary. Totals come straight from the records and the rules in Settings.">
-        {cExp && (
-          <div className="row">
-            <button className="btn" onClick={() => { downloadCSV(fname + '.csv', exportRows(me)); toast('CSV download started.'); }}>Export CSV</button>
-            <button className="btn alt" onClick={() => downloadXLSX(fname + '.xlsx', monthName(r.ym), exportRows(me)).then(() => toast('Excel file download started.'), () => toast('Excel export failed. Use CSV instead.', { bad: true }))}>Export Excel</button>
-          </div>
-        )}
+      <PageHead title={t('nav_reports')} sub={`${monthName(ym)} · ${siteLabel}`}>
+        {canExport && rows.length > 0 && <>
+          <button className="btn sm" onClick={() => void exportExcel()} disabled={exporting || busy}><Icon name="download" />{exporting ? t('working') : t('download_excel')}</button>
+          <button className="btn ghost sm" onClick={exportCsv} disabled={busy}>CSV</button>
+          <button className="btn ghost sm hide-s" onClick={() => window.print()} disabled={busy}><Icon name="print" />{t('print')}</button>
+        </>}
       </PageHead>
-      <div className="card stack" style={{ marginBottom: 12 }}>
+
+      <div className="card noprint" style={{ marginBottom: 14 }}>
         <div className="row between">
-          <MonthTabs cur={r.ym} onPick={(m) => { r.ym = m; r.shown = 30; refresh(); }} />
-          <Tabs value={r.by} onChange={(v) => { r.by = v; refresh(); }} options={[['office', 'By office'], ['emp', 'By employee']]} />
+          <div className="toolbar">
+            <MonthPicker value={ym} onChange={setYm} />
+            {sites.length > 1 && <SiteSelect value={site} onChange={setSite} sites={sites} all />}
+          </div>
+          <label className="srch"><Icon name="search" /><input type="search" placeholder={t('search_workers')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search_workers')} /></label>
         </div>
-        <Field label="Office" style={{ maxWidth: 320 }}>
-          <select value={r.office} onChange={(e) => { r.office = e.target.value; r.shown = 30; refresh(); }}>
-            <option value="all">All offices</option>{visibleOffices(me).map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          </select>
-        </Field>
+        {canExport && <p className="small muted" style={{ marginTop: 10 }}>{t('excel_contents')}</p>}
       </div>
-      {table}
-      {cOT && <div className="small muted" style={{ marginTop: 8 }}>Weighted overtime = overtime hours × {S.rateWork} on working days and × {S.rateOff} on Sundays and holidays. Hours only, no salary.</div>}
+
+      {err && <div className="note bad" role="alert" style={{ marginBottom: 14 }}>{err}</div>}
+
+      <div className="sgrid noprint" style={{ marginBottom: 14 }}>
+        <StatCard label={t('workers')} n={num(list.length)} icon="users" sub={siteLabel} />
+        <StatCard label={t('days_present')} n={num(sum.present)} icon="check" tone="ok" sub={t('days_late_n', { n: sum.late })} />
+        <StatCard label={t('days_absent')} n={num(sum.absent)} icon="cross" tone="bad" sub={sum.missing ? t('n_missing_out', { n: sum.missing }) : t('days_leave_n', { n: sum.leave })} />
+        <StatCard label={t('overtime')} n={fmtHM(sum.ot)} icon="clock" tone="warn" sub={t('total_hours_n', { n: fmtH(sum.total) })} />
+      </div>
+
+      <div className="print-title" aria-hidden="true">{companyName()} — {t('monthly_attendance')} — {monthName(ym)} — {siteLabel}</div>
+      {busy && !monthData ? <Loading /> : list.length === 0 ? (
+        <Empty card title={rows.length ? t('nothing_matches') : t('no_report_title')}>{rows.length ? '' : t('no_report_body')}</Empty>
+      ) : (
+        <div className="table-wrap">
+          <table className="rtable">
+            <thead>
+              <tr>
+                {th('name', t('worker'), '')}
+                {site === 'all' && <th className="hide-m">{t('site')}</th>}
+                {th('present', t('col_present'))}{th('late', t('col_late'))}{th('absent', t('col_absent'))}
+                <th className="r hide-m">{t('col_leave')}</th><th className="r hide-m">{t('col_missing')}</th><th className="r hide-m">{t('paid_days')}</th>
+                <th className="r hide-m">{t('normal_hours')}</th>{th('ot', t('overtime'))}{th('total', t('total_hours'))}
+              </tr>
+            </thead>
+            <tbody>
+              {list.map(({ w, s }) => (
+                <tr key={w.id} className="clickable" onClick={() => nav(`/workers/${w.id}`, { state: { ym } })}>
+                  <td><div className="wcell"><WorkerPhoto w={w} size={30} /><div style={{ minWidth: 0 }}><b>{w.name}</b><small dir="ltr" className="num">{w.code}</small></div></div></td>
+                  {site === 'all' && <td className="hide-m nowrap">{siteName(w.siteId, db.siteMap)}</td>}
+                  <td className="r num">{s.t.present}</td>
+                  <td className="r num">{s.t.late || '–'}</td>
+                  <td className={`r num ${s.t.absent ? 'bad-t' : ''}`}>{s.t.absent || '–'}</td>
+                  <td className="r num hide-m">{s.t.leave || '–'}</td>
+                  <td className={`r num hide-m ${s.t.missing ? 'warn-t' : ''}`}>{s.t.missing || '–'}</td>
+                  <td className="r num hide-m">{s.t.paid}</td>
+                  <td className="r num hide-m">{fmtH(s.t.normal, true)}</td>
+                  <td className="r num">{fmtH(s.t.ot, true)}</td>
+                  <td className="r num"><b>{fmtH(s.t.total, true)}</b></td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <td>{t('totals')} · {num(list.length)}</td>
+                {site === 'all' && <td className="hide-m" />}
+                <td className="r num">{num(sum.present)}</td><td className="r num">{num(sum.late)}</td><td className="r num">{num(sum.absent)}</td>
+                <td className="r num hide-m">{num(sum.leave)}</td><td className="r num hide-m">{num(sum.missing)}</td><td className="r num hide-m">{num(sum.paid)}</td>
+                <td className="r num hide-m">{fmtH(sum.normal)}</td><td className="r num">{fmtH(sum.ot)}</td><td className="r num">{fmtH(sum.total)}</td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      )}
+      <p className="small muted" style={{ marginTop: 10 }}>{t('hours_note', { normal: fmtH(db.settings.rules.normalMin), brk: db.settings.rules.breakMin })}</p>
     </>
   );
 }

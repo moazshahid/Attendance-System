@@ -1,5 +1,6 @@
 // Toasts and modal dialogs, available anywhere through useUI().
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { t } from '../i18n';
 
 interface ToastOpts { bad?: boolean; action?: { label: string; fn: () => void } }
 interface UI {
@@ -60,16 +61,18 @@ function ModalFrame({ children, onClose }: { children: ReactNode; onClose: () =>
   );
 }
 
-/** "Are you sure?" dialog. */
-export function Confirm({ text, label, onYes, bad }: { text: ReactNode; label: string; onYes: () => void; bad?: boolean }) {
+/** "Are you sure?" dialog. onYes may be async; the button waits for it. */
+export function Confirm({ text, label, onYes, bad, title }: { text: ReactNode; label: string; onYes: () => void | Promise<void>; bad?: boolean; title?: string }) {
   const { closeModal } = useUI();
+  const [busy, setBusy] = useState(false);
   return (
     <>
-      <h2>Are you sure?</h2>
-      <p style={{ margin: 0 }}>{text}</p>
+      <h2>{title ?? t('are_you_sure')}</h2>
+      <div style={{ margin: 0 }}>{text}</div>
       <div className="row">
-        <button className={`btn ${bad ? 'bad' : ''}`} style={{ flex: 1 }} onClick={onYes}>{label}</button>
-        <button className="btn ghost" onClick={closeModal}>Cancel</button>
+        <button className={`btn ${bad ? 'bad' : ''}`} style={{ flex: 1 }} disabled={busy}
+          onClick={async () => { setBusy(true); try { await onYes(); } finally { setBusy(false); } }}>{busy ? t('working') : label}</button>
+        <button className="btn ghost" onClick={closeModal} disabled={busy}>{t('cancel')}</button>
       </div>
     </>
   );

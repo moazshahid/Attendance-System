@@ -1,252 +1,261 @@
-import { useState } from 'react';
-import { useAuth } from '../auth/AuthProvider';
+// Company settings: name, sites, working rules, holidays. Only the Owner and HR open this page.
+import { useState, type FormEvent } from 'react';
+import { Icon } from '../components/Icon';
 import { Confirm, useUI } from '../components/Overlay';
-import { Denied, Empty, Field, OptionChip, PageHead, Pill, Tile } from '../components/ui';
-import { deleteHoliday, deleteOffice, saveHoliday, saveOffices, saveRules } from '../data/api';
-import { db, DEFAULT_S, useDb } from '../data/store';
-import { isAdmin } from '../lib/access';
-import { today } from '../lib/clock';
-import { DOWL, fmtH, fmtShort, fromMin, monthName, toMin } from '../lib/format';
-import { sheet } from '../lib/rules';
-import type { Holiday, Office, Rules } from '../lib/types';
-
-const REF_MONTH = '2026-05';
-type Totals = { normal: number; ot: number; wOT: number; paid: number };
-function companyTotals(): Totals {
-  const t = { normal: 0, ot: 0, wOT: 0, paid: 0 };
-  for (const e of db.EMPS) { const s = sheet(e, REF_MONTH).t; t.normal += s.normal; t.ot += s.ot; t.wOT += s.wOT; t.paid += s.paid; }
-  return t;
-}
-let PREV: Totals | null = null;
-
-function rulesProblem(D: Rules) {
-  if (D.shiftEnd <= D.shiftStart) return 'Shift end must be after shift start.';
-  if (D.breakEnd <= D.breakStart) return 'Break end must be after break start.';
-  if (D.lateAfter < D.shiftStart) return 'Late time cannot be before the shift start.';
-  if (!(D.normalMin > 0 && D.rateWork > 0 && D.rateOff > 0 && D.otApproveAbove >= 0 && D.halfBelow >= 0 && D.autoBreakAfter >= 0)) return 'Hours and rates must be positive numbers.';
-  if (!D.workDays.some(Boolean)) return 'Choose at least one working day.';
-  return null;
-}
+import { Field, OptionChip, PageHead, Pill, Switch, errText } from '../components/ui';
+import { deleteHoliday, saveHoliday, saveSettings, saveSite } from '../data/api';
+import { DEFAULT_RULES, db, useDb } from '../data/store';
+import { t, useLang } from '../i18n';
+import { dayName, fmtDate, fmtShort, fromMin, toMin } from '../lib/format';
+import type { Holiday, Rules, Settings as S, Site } from '../lib/types';
 
 export default function Settings() {
-  useDb();
-  const { me } = useAuth();
-  const { toast } = useUI();
-  const [draft, setDraft] = useState<Rules>(() => structuredClone(db.S));
-  const [busy, setBusy] = useState(false);
-  if (!isAdmin(me)) return <Denied />;
-  const D = draft, ct = companyTotals(), dirty = JSON.stringify(D) !== JSON.stringify(db.S);
-  const set = (k: keyof Rules, v: number | null) => { if (v == null || Number.isNaN(v)) return; setDraft({ ...D, [k]: v }); };
-
-  const tf = (k: keyof Rules, l: string, hint?: string) => (
-    <Field label={l} hint={hint}><input type="time" value={fromMin(D[k] as number)} onChange={(e) => set(k, toMin(e.target.value))} /></Field>
-  );
-  const nf = (k: keyof Rules, l: string, hint: string, step: number, unit?: 'h') => (
-    <Field label={l} hint={hint || undefined}>
-      <input type="number" step={step} min={0} defaultValue={unit === 'h' ? +((D[k] as number) / 60).toFixed(2) : (D[k] as number)} key={String(D[k]) + JSON.stringify(db.S)}
-        onBlur={(e) => { const n = parseFloat(e.target.value); set(k, unit === 'h' ? Math.round(n * 60) : n); }} />
-    </Field>
-  );
-
-  const apply = async (next: Rules, msg: (before: Totals, after: Totals) => string) => {
-    const p = rulesProblem(next);
-    if (p) { toast(p, { bad: true }); return; }
-    setBusy(true);
-    const before = companyTotals();
-    try {
-      await saveRules(next);
-      PREV = before;
-      setDraft(structuredClone(next));
-      toast(msg(before, companyTotals()));
-    } catch (e) { toast((e as Error).message, { bad: true }); }
-    setBusy(false);
-  };
-
+  useDb(); useLang();
   return (
     <>
-      <PageHead title="Settings" sub="Change a rule and save. Every total is recalculated for everyone." />
-      <div className="card" style={{ marginBottom: 12 }}>
-        <h3 style={{ marginBottom: 8 }}>Effect on {monthName(REF_MONTH)} (all {db.EMPS.length} employees)</h3>
-        <div className="grid g4">
-          <Tile tone="neu" label="Normal hours" n={fmtH(ct.normal)} sub={PREV ? 'was ' + fmtH(PREV.normal) : ''} />
-          <Tile tone="neu" label="Overtime hours" n={fmtH(ct.ot)} sub={PREV ? 'was ' + fmtH(PREV.ot) : ''} />
-          <Tile tone="neu" label="Weighted OT hours" n={fmtH(ct.wOT)} sub={PREV ? 'was ' + fmtH(PREV.wOT) : ''} />
-          <Tile tone="neu" label="Paid days" n={+ct.paid.toFixed(1)} sub={PREV ? 'was ' + +PREV.paid.toFixed(1) : ''} />
-        </div>
+      <PageHead title={t('nav_settings')} sub={t('settings_sub')} />
+      <div className="stack">
+        <CompanyCard />
+        <SitesCard />
+        <HolidaysCard />
+        <RulesCard />
       </div>
-
-      <div className="card stack">
-        <h2>Work and break rules</h2>
-        <div className="fl">{tf('shiftStart', 'Shift starts')}{tf('shiftEnd', 'Shift ends')}{tf('lateAfter', 'Late after', 'Check-in after this time is late')}</div>
-        <div className="fl">{tf('breakStart', 'Unpaid break starts')}{tf('breakEnd', 'Unpaid break ends')}{nf('autoBreakAfter', 'Take break off automatically after (hours)', 'Used when the break buttons are not used', 0.5, 'h')}</div>
-        <h2>Overtime rules</h2>
-        <div className="fl">
-          {nf('normalMin', 'Normal hours per day', 'After the break', 0.5, 'h')}
-          <Field label="Overtime counted in blocks of" hint="Only completed blocks count">
-            <select value={D.otBlock} onChange={(e) => set('otBlock', +e.target.value)}>{[15, 30, 60].map((v) => <option key={v} value={v}>{v} minutes</option>)}</select>
-          </Field>
-          {nf('otApproveAbove', 'Manager approval needed above (hours of OT per day)', '', 0.5, 'h')}
-          {nf('halfBelow', 'Half day if worked less than (hours)', '', 0.5, 'h')}
-        </div>
-        <div className="fl">{nf('rateWork', 'Overtime rate on working days (x)', 'Shown as weighted hours only', 0.25)}{nf('rateOff', 'Overtime rate on Sundays and holidays (x)', 'All work on these days is overtime', 0.25)}</div>
-        <div>
-          <div style={{ fontWeight: 600, marginBottom: 6 }}>Working days</div>
-          <div className="row">
-            {[1, 2, 3, 4, 5, 6, 0].map((i) => (
-              <OptionChip key={i} checked={D.workDays[i]} onChange={(v) => { const w = D.workDays.slice(); w[i] = v; setDraft({ ...D, workDays: w }); }}>{DOWL[i]}</OptionChip>
-            ))}
-          </div>
-        </div>
-        <div className="row">
-          <button className="btn" disabled={busy} onClick={() => apply(D, (b, a) => `Saved. All totals recalculated. May overtime: ${fmtH(b.ot)} h → ${fmtH(a.ot)} h.`)}>Save rules</button>
-          <button className="btn ghost" disabled={busy} onClick={() => apply(structuredClone(DEFAULT_S), () => 'Rules reset to the demo defaults. Totals recalculated.')}>Reset to demo defaults</button>
-          {dirty && <Pill tone="warn" icon="!">Not saved yet</Pill>}
-        </div>
-      </div>
-
-      <div className="sec"><h2>Offices and location radius</h2></div>
-      <OfficesCard />
-
-      <div className="sec"><h2>Holidays</h2></div>
-      <HolidaysCard />
     </>
   );
 }
 
-function OfficesCard() {
-  const { toast, openModal, closeModal } = useUI();
-  const [rows, setRows] = useState<Office[]>(() => db.OFFICES.map((o) => ({ ...o })));
-  const [seen, setSeen] = useState(db.OFFICES);
-  if (seen !== db.OFFICES) { setSeen(db.OFFICES); setRows(db.OFFICES.map((o) => ({ ...o }))); }
-  const upd = (i: number, k: keyof Office, v: string) => setRows(rows.map((o, j) => (j === i ? { ...o, [k]: k === 'name' || k === 'city' ? v : (v as unknown as number) } : o)));
+// ---------- company ----------
+function CompanyCard() {
+  const { toast } = useUI();
+  const [s, setS] = useState<S>(() => structuredClone(db.settings));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const zones = (() => { try { return (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.('timeZone') ?? []; } catch { return []; } })();
+  const changed = JSON.stringify({ ...s, rules: null }) !== JSON.stringify({ ...db.settings, rules: null });
 
-  const save = async () => {
-    const bad: string[] = [];
-    const list = rows.map((o) => {
-      const lat = parseFloat(String(o.lat)), lng = parseFloat(String(o.lng)), rad = parseFloat(String(o.radius));
-      if (!o.name.trim() || Number.isNaN(lat) || Number.isNaN(lng) || Number.isNaN(rad) || rad < 10) bad.push(o.name || o.id);
-      return { ...o, name: o.name.trim(), city: o.city.trim(), lat, lng, radius: Math.round(rad) };
-    });
-    if (bad.length) { toast('Check these offices: name, coordinates and a radius of at least 10 m. (' + bad.join(', ') + ')', { bad: true }); return; }
-    try { await saveOffices(list); toast('Offices saved. Outside-office flags were recalculated.'); } catch (e) { toast((e as Error).message, { bad: true }); }
-  };
-
+  async function save(ev: FormEvent) {
+    ev.preventDefault();
+    const prefix = s.codePrefix.trim().toUpperCase();
+    if (!s.companyName.trim()) return setErr(t('company_name_required'));
+    if (!/^[A-Z0-9]{1,6}$/.test(prefix)) return setErr(t('prefix_bad'));
+    if (!(s.dupMinutes >= 0 && s.dupMinutes <= 60)) return setErr(t('dup_bad'));
+    setErr(''); setBusy(true);
+    try { await saveSettings({ ...db.settings, companyName: s.companyName.trim(), companyNameAr: s.companyNameAr.trim(), codePrefix: prefix, timezone: s.timezone.trim(), dupMinutes: Math.round(s.dupMinutes) }); toast(t('saved')); }
+    catch (e) { setErr(/time zone|timezone/i.test((e as Error).message) ? t('tz_bad') : errText(e)); }
+    finally { setBusy(false); }
+  }
   return (
-    <div className="card stack">
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>Office</th><th>City</th><th>Latitude</th><th>Longitude</th><th>Radius (m)</th><th>Staff</th><th></th></tr></thead>
-          <tbody>
-            {rows.map((o, i) => {
-              const n = db.EMPS.filter((e) => e.officeId === o.id).length;
-              return (
-                <tr key={o.id}>
-                  <td><input type="text" value={o.name} aria-label="Office name" onChange={(e) => upd(i, 'name', e.target.value)} /></td>
-                  <td><input type="text" value={o.city} aria-label="City" onChange={(e) => upd(i, 'city', e.target.value)} /></td>
-                  <td><input type="number" step="0.0001" value={o.lat} aria-label="Latitude" onChange={(e) => upd(i, 'lat', e.target.value)} /></td>
-                  <td><input type="number" step="0.0001" value={o.lng} aria-label="Longitude" onChange={(e) => upd(i, 'lng', e.target.value)} /></td>
-                  <td><input type="number" min="10" step="10" value={o.radius} aria-label="Radius in metres" onChange={(e) => upd(i, 'radius', e.target.value)} /></td>
-                  <td className="num">{n}</td>
-                  <td>{!n && <button className="btn ghost sm" onClick={() => openModal(<Confirm bad label="Remove office" text={<>Remove <b>{o.name}</b>? People lose access to it.</>} onYes={() => { closeModal(); void deleteOffice(o.id).then(() => toast(o.name + ' removed.'), (e) => toast(e.message, { bad: true })); }} />)}>Remove</button>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+    <form className="card stack" style={{ gap: 14 }} onSubmit={save} noValidate>
+      <div className="card-h" style={{ margin: 0 }}><h2>{t('company')}</h2></div>
+      <div className="fl">
+        <Field label={t('company_name_en')}><input type="text" value={s.companyName} onChange={(e) => setS({ ...s, companyName: e.target.value })} maxLength={80} dir="ltr" /></Field>
+        <Field label={t('company_name_ar')}><input type="text" value={s.companyNameAr} onChange={(e) => setS({ ...s, companyNameAr: e.target.value })} maxLength={80} dir="rtl" lang="ar" /></Field>
       </div>
-      <div className="row">
-        <button className="btn" onClick={save}>Save offices</button>
-        <button className="btn alt" onClick={() => openModal(<OfficeDialog />)}>Add office</button>
+      <div className="fl">
+        <Field label={t('code_prefix')} hint={t('code_prefix_hint', { example: `${(s.codePrefix || 'NEC').toUpperCase()}-0001` })}><input type="text" value={s.codePrefix} onChange={(e) => setS({ ...s, codePrefix: e.target.value.toUpperCase() })} maxLength={6} dir="ltr" /></Field>
+        <Field label={t('timezone')} hint={t('timezone_hint')}>
+          <input type="text" list="tz-list" value={s.timezone} onChange={(e) => setS({ ...s, timezone: e.target.value })} dir="ltr" />
+          <datalist id="tz-list">{(zones.length ? zones : ['Asia/Dubai', 'Asia/Riyadh', 'Asia/Qatar', 'Asia/Karachi', 'Asia/Kolkata']).map((z) => <option key={z} value={z} />)}</datalist>
+        </Field>
+        <Field label={t('dup_minutes')} hint={t('dup_minutes_hint')}><input type="number" min={0} max={60} value={s.dupMinutes} onChange={(e) => setS({ ...s, dupMinutes: Number(e.target.value) })} /></Field>
+      </div>
+      {err && <div className="note bad" role="alert">{err}</div>}
+      <div><button className="btn" type="submit" disabled={busy || !changed}>{busy ? t('saving') : t('save')}</button></div>
+    </form>
+  );
+}
+
+// ---------- sites ----------
+function SitesCard() {
+  const { openModal } = useUI();
+  const count = (id: string) => db.workers.filter((w) => w.siteId === id && w.status === 'active').length;
+  return (
+    <div className="card">
+      <div className="card-h">
+        <div><h2>{t('sites')}</h2><p className="small muted">{t('sites_sub')}</p></div>
+        <button className="btn sm" onClick={() => openModal(<SiteDialog />)}><Icon name="plus" />{t('add_site')}</button>
+      </div>
+      <div className="list">
+        {db.sites.map((s) => (
+          <button key={s.id} className={`item ${s.active ? '' : 'dim'}`} onClick={() => openModal(<SiteDialog s={s} />)}>
+            <span className="item-ic"><Icon name="site" /></span>
+            <div className="grow"><b>{s.name}</b><div className="small muted">{[s.city, t('workers_n', { n: count(s.id) })].filter(Boolean).join(' · ')}</div></div>
+            {s.active ? <Pill tone="ok" icon="✓">{t('open')}</Pill> : <Pill tone="neu" icon="–">{t('closed')}</Pill>}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
-function OfficeDialog() {
-  const { closeModal, toast } = useUI();
-  const [f, setF] = useState({ name: '', city: '', lat: '25.2048', lng: '55.2708', rad: '150' });
+function SiteDialog({ s }: { s?: Site }) {
+  const { closeModal, openModal, toast } = useUI();
+  const [name, setName] = useState(s?.name ?? '');
+  const [city, setCity] = useState(s?.city ?? '');
   const [err, setErr] = useState('');
-  const go = async () => {
-    const lat = parseFloat(f.lat), lng = parseFloat(f.lng), rad = parseFloat(f.rad), n = f.name.trim();
-    if (!n || Number.isNaN(lat) || Number.isNaN(lng) || Number.isNaN(rad) || rad < 10) { setErr('Enter a name, valid coordinates and a radius of at least 10 m.'); return; }
-    const o: Office = { id: 'O' + Date.now().toString(36).toUpperCase(), name: n, city: f.city.trim(), lat, lng, radius: Math.round(rad), sort: db.OFFICES.length + 1 };
-    try { await saveOffices([...db.OFFICES, o]); closeModal(); toast(n + ' added. You can now give people access to it.'); } catch (e) { setErr((e as Error).message); }
-  };
-  const inp = (k: keyof typeof f, l: string, type = 'text') => <Field label={l}><input type={type} step={type === 'number' ? '0.0001' : undefined} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></Field>;
+  const [busy, setBusy] = useState(false);
+  const workers = s ? db.workers.filter((w) => w.siteId === s.id && w.status === 'active').length : 0;
+
+  async function save(ev: FormEvent) {
+    ev.preventDefault();
+    if (!name.trim()) return setErr(t('site_name_required'));
+    if (db.sites.some((x) => x.id !== s?.id && x.name.trim().toLowerCase() === name.trim().toLowerCase())) return setErr(t('err_site_taken'));
+    setErr(''); setBusy(true);
+    try {
+      await saveSite({ id: s?.id, name, city, active: s?.active ?? true, sort: s?.sort ?? (db.sites.reduce((m, x) => Math.max(m, x.sort), 0) + 1) });
+      closeModal(); toast(t('saved'));
+    } catch (e) { setErr(errText(e)); }
+    finally { setBusy(false); }
+  }
+  const setOpen = (active: boolean) => openModal(
+    <Confirm bad={!active} title={active ? t('reopen_site') : t('close_site')} label={active ? t('reopen_site') : t('close_site')}
+      text={active ? t('reopen_site_body', { name: s!.name }) : t('close_site_body', { name: s!.name, n: workers })}
+      onYes={async () => { try { await saveSite({ ...s!, active }); openModal(<SiteDialog s={{ ...s!, active }} />); toast(t('saved')); } catch (e) { toast(errText(e), { bad: true }); } }} />,
+  );
   return (
-    <>
-      <h2>Add office</h2>
-      {inp('name', 'Office name')}{inp('city', 'City')}
-      <div className="fl">{inp('lat', 'Latitude', 'number')}{inp('lng', 'Longitude', 'number')}{inp('rad', 'Radius (m)', 'number')}</div>
-      {err && <div className="note bad">{err}</div>}
-      <div className="row"><button className="btn" style={{ flex: 1 }} onClick={go}>Add office</button><button className="btn ghost" onClick={closeModal}>Cancel</button></div>
-    </>
+    <form className="stack" style={{ gap: 14 }} onSubmit={save} noValidate>
+      <h2>{s ? t('edit_site') : t('add_site')}</h2>
+      <Field label={t('site_name')}><input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t('site_name_ph')} /></Field>
+      <Field label={t('city')}><input type="text" value={city} onChange={(e) => setCity(e.target.value)} maxLength={80} placeholder="Dubai" /></Field>
+      {s && <div className="row between"><span className="small muted">{t('workers_n', { n: workers })}</span>
+        <button type="button" className={`btn sm ${s.active ? 'soft-bad' : 'ghost'}`} onClick={() => setOpen(!s.active)}>{s.active ? t('close_site') : t('reopen_site')}</button></div>}
+      {err && <div className="note bad" role="alert">{err}</div>}
+      <div className="row">
+        <button className="btn" type="submit" style={{ flex: 1 }} disabled={busy}>{busy ? t('saving') : t('save')}</button>
+        <button className="btn ghost" type="button" onClick={closeModal}>{t('cancel')}</button>
+      </div>
+    </form>
   );
 }
 
+// ---------- holidays ----------
 function HolidaysCard() {
-  const { toast, openModal, closeModal } = useUI();
-  const list = db.HOLIDAYS.slice().sort((a, b) => a.from.slice(5).localeCompare(b.from.slice(5)));
+  const { openModal } = useUI();
+  const list = db.holidays.slice().sort((a, b) => (a.yearly === b.yearly ? a.from.localeCompare(b.from) : a.yearly ? 1 : -1));
   return (
-    <div className="card stack">
-      {list.length ? (
+    <div className="card">
+      <div className="card-h">
+        <div><h2>{t('holidays')}</h2><p className="small muted">{t('holidays_sub')}</p></div>
+        <button className="btn sm" onClick={() => openModal(<HolidayDialog />)}><Icon name="plus" />{t('add_holiday')}</button>
+      </div>
+      {list.length === 0 ? <p className="small muted">{t('no_holidays')}</p> : (
         <div className="list">
           {list.map((h) => (
-            <div key={h.id} className="item" style={{ cursor: 'default' }}>
+            <button key={h.id} className="item" onClick={() => openModal(<HolidayDialog h={h} />)}>
+              <span className="item-ic"><Icon name="clock" /></span>
               <div className="grow">
                 <b>{h.name}</b>
                 <div className="small muted">
-                  {h.from === h.to ? fmtShort(h.from) : fmtShort(h.from) + ' to ' + fmtShort(h.to)}{h.yearly ? ' · every year' : ' · ' + h.from.slice(0, 4)} · {h.offices === 'all' ? 'All offices' : h.offices.map((i) => db.OFFMAP[i]?.name ?? i).join(', ')}
+                  {h.yearly ? `${fmtShort(h.from)}${h.to !== h.from ? ` – ${fmtShort(h.to)}` : ''} · ${t('every_year')}` : `${fmtDate(h.from)}${h.to !== h.from ? ` – ${fmtDate(h.to)}` : ''}`}
+                  {' · '}{h.sites ? h.sites.map((id) => db.siteMap[id]?.name).filter(Boolean).join(', ') : t('all_sites')}
                 </div>
               </div>
-              <button className="btn alt sm" onClick={() => openModal(<HolidayDialog h={h} />)}>Edit</button>
-              <button className="btn ghost sm" onClick={() => openModal(<Confirm bad label="Remove holiday" text={<>Remove <b>{h.name}</b>? Those days become normal working days again and totals are recalculated.</>} onYes={() => { closeModal(); void deleteHoliday(h.id).then(() => toast(h.name + ' removed. Totals recalculated.'), (e) => toast(e.message, { bad: true })); }} />)}>Remove</button>
-            </div>
+            </button>
           ))}
         </div>
-      ) : <Empty title="No holidays">Add one below.</Empty>}
-      <div><button className="btn alt" onClick={() => openModal(<HolidayDialog />)}>Add holiday</button></div>
-      <div className="small muted">A holiday is a paid day. Nobody has to check in. Any work done on a holiday counts as overtime.</div>
+      )}
     </div>
   );
 }
 
 function HolidayDialog({ h }: { h?: Holiday }) {
-  const { closeModal, toast } = useUI();
-  const T = today();
-  const [f, setF] = useState({ name: h?.name ?? '', from: h?.from ?? T, to: h?.to ?? T, yearly: h?.yearly ?? false });
-  const [all, setAll] = useState(!h || h.offices === 'all');
-  const [sel, setSel] = useState<string[]>(h && h.offices !== 'all' ? h.offices : db.OFFICES.map((o) => o.id));
+  const { closeModal, openModal, toast } = useUI();
+  const [name, setName] = useState(h?.name ?? '');
+  const [from, setFrom] = useState(h?.from ?? '');
+  const [to, setTo] = useState(h?.to ?? '');
+  const [yearly, setYearly] = useState(h?.yearly ?? false);
+  const [allSites, setAll] = useState(!h?.sites);
+  const [sites, setSites] = useState<string[]>(h?.sites ?? []);
   const [err, setErr] = useState('');
-  const go = async () => {
-    const n = f.name.trim();
-    if (!n) return setErr('Enter a holiday name.');
-    if (!f.from || !f.to) return setErr('Choose the first and last day.');
-    if (f.to < f.from) return setErr('The last day must not be before the first day.');
-    if (!all && !sel.length) return setErr('Choose at least one office, or All offices.');
-    const rec: Holiday = { id: h?.id ?? 'h' + Date.now().toString(36), name: n, from: f.from, to: f.to, yearly: f.yearly, offices: all ? 'all' : sel };
-    try { await saveHoliday(rec); closeModal(); toast(`${n} saved. Totals recalculated.`); } catch (e) { setErr((e as Error).message); }
-  };
+  const [busy, setBusy] = useState(false);
+
+  async function save(ev: FormEvent) {
+    ev.preventDefault();
+    const end = to || from;
+    if (!name.trim()) return setErr(t('holiday_name_required'));
+    if (!from) return setErr(t('holiday_date_required'));
+    if (end < from && !yearly) return setErr(t('holiday_dates_bad'));
+    if (!allSites && !sites.length) return setErr(t('err_no_sites'));
+    setErr(''); setBusy(true);
+    try { await saveHoliday({ id: h?.id, name, from, to: end, yearly, sites: allSites ? null : sites }); closeModal(); toast(t('saved')); }
+    catch (e) { setErr(errText(e)); }
+    finally { setBusy(false); }
+  }
+  const remove = () => openModal(
+    <Confirm bad label={t('delete')} text={t('delete_holiday_body', { name: h!.name })}
+      onYes={async () => { try { await deleteHoliday(h!.id); closeModal(); toast(t('deleted')); } catch (e) { toast(errText(e), { bad: true }); } }} />,
+  );
   return (
-    <>
-      <h2>{h ? 'Edit' : 'Add'} holiday</h2>
-      <Field label="Name"><input type="text" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+    <form className="stack" style={{ gap: 14 }} onSubmit={save} noValidate>
+      <h2>{h ? t('edit_holiday') : t('add_holiday')}</h2>
+      <Field label={t('holiday_name')}><input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder={t('holiday_name_ph')} /></Field>
       <div className="fl">
-        <Field label="From"><input type="date" value={f.from} onChange={(e) => setF({ ...f, from: e.target.value })} /></Field>
-        <Field label="To"><input type="date" value={f.to} onChange={(e) => setF({ ...f, to: e.target.value })} /></Field>
+        <Field label={t('from')}><input type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></Field>
+        <Field label={t('to')} hint={t('to_hint')}><input type="date" value={to} min={yearly ? undefined : from} onChange={(e) => setTo(e.target.value)} /></Field>
       </div>
-      <div><OptionChip checked={f.yearly} onChange={(v) => setF({ ...f, yearly: v })}>Repeats every year</OptionChip></div>
-      <div>
-        <div style={{ fontWeight: 600, marginBottom: 6 }}>Offices</div>
+      <Switch checked={yearly} onChange={setYearly} label={t('every_year_same_date')} />
+      <Switch checked={allSites} onChange={setAll} label={t('all_sites')} />
+      {!allSites && <div className="row" style={{ gap: 6 }}>{db.sites.map((s) => <OptionChip key={s.id} checked={sites.includes(s.id)} onChange={(v) => setSites(v ? [...sites, s.id] : sites.filter((x) => x !== s.id))}>{s.name}</OptionChip>)}</div>}
+      {err && <div className="note bad" role="alert">{err}</div>}
+      <div className="row">
+        <button className="btn" type="submit" style={{ flex: 1 }} disabled={busy}>{busy ? t('saving') : t('save')}</button>
+        {h && <button className="btn soft-bad" type="button" onClick={remove}><Icon name="trash" /></button>}
+        <button className="btn ghost" type="button" onClick={closeModal}>{t('cancel')}</button>
+      </div>
+    </form>
+  );
+}
+
+// ---------- working rules ----------
+function RulesCard() {
+  const { toast } = useUI();
+  const [r, setR] = useState<Rules>(() => structuredClone(db.settings.rules));
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = <K extends keyof Rules>(k: K, v: Rules[K]) => setR({ ...r, [k]: v });
+  const hours = (m: number) => String(+(m / 60).toFixed(2));
+  const changed = JSON.stringify(r) !== JSON.stringify(db.settings.rules);
+
+  async function save() {
+    if (r.lateAfter < r.shiftStart) return setErr(t('rules_late_bad'));
+    if (!(r.normalMin > 0 && r.normalMin <= 16 * 60)) return setErr(t('rules_normal_bad'));
+    if (!(r.otBlock >= 1 && r.otBlock <= 120)) return setErr(t('rules_block_bad'));
+    if (!r.workDays.some(Boolean)) return setErr(t('rules_days_bad'));
+    setErr(''); setBusy(true);
+    try { await saveSettings({ ...db.settings, rules: r }); toast(t('saved')); }
+    catch (e) { setErr(errText(e)); }
+    finally { setBusy(false); }
+  }
+  return (
+    <details className="card more">
+      <summary><span><b>{t('working_rules')}</b><span className="small muted" style={{ display: 'block', fontWeight: 400 }}>{t('working_rules_sub')}</span></span></summary>
+      <div className="stack" style={{ gap: 14, marginTop: 16 }}>
+        <div className="f"><span>{t('work_days')}</span>
+          <div className="row" style={{ gap: 6 }}>
+            {[1, 2, 3, 4, 5, 6, 0].map((d) => <OptionChip key={d} checked={r.workDays[d]} onChange={(v) => { const w = r.workDays.slice(); w[d] = v; set('workDays', w); }}>{dayName(d)}</OptionChip>)}
+          </div>
+        </div>
+        <div className="fl">
+          <Field label={t('shift_start')}><input type="time" value={fromMin(r.shiftStart)} onChange={(e) => set('shiftStart', toMin(e.target.value) ?? r.shiftStart)} /></Field>
+          <Field label={t('late_after')}><input type="time" value={fromMin(r.lateAfter)} onChange={(e) => set('lateAfter', toMin(e.target.value) ?? r.lateAfter)} /></Field>
+          <Field label={t('normal_hours_day')}><input type="number" min={1} max={16} step={0.5} value={hours(r.normalMin)} onChange={(e) => set('normalMin', Math.round(Number(e.target.value) * 60))} /></Field>
+        </div>
+        <div className="fl">
+          <Field label={t('break_minutes')} hint={t('break_hint', { h: hours(r.autoBreakAfter) })}><input type="number" min={0} max={180} value={r.breakMin} onChange={(e) => set('breakMin', Math.max(0, Math.round(Number(e.target.value))))} /></Field>
+          <Field label={t('break_after_h')}><input type="number" min={0} max={16} step={0.5} value={hours(r.autoBreakAfter)} onChange={(e) => set('autoBreakAfter', Math.round(Number(e.target.value) * 60))} /></Field>
+          <Field label={t('half_day_below_h')}><input type="number" min={0} max={12} step={0.5} value={hours(r.halfBelow)} onChange={(e) => set('halfBelow', Math.round(Number(e.target.value) * 60))} /></Field>
+        </div>
+        <div className="fl">
+          <Field label={t('ot_block')} hint={t('ot_block_hint')}><input type="number" min={1} max={120} value={r.otBlock} onChange={(e) => set('otBlock', Math.round(Number(e.target.value)))} /></Field>
+          <Field label={t('ot_rate_work')}><input type="number" min={1} max={5} step={0.25} value={r.rateWork} onChange={(e) => set('rateWork', Number(e.target.value))} /></Field>
+          <Field label={t('ot_rate_off')}><input type="number" min={1} max={5} step={0.25} value={r.rateOff} onChange={(e) => set('rateOff', Number(e.target.value))} /></Field>
+        </div>
+        {err && <div className="note bad" role="alert">{err}</div>}
         <div className="row">
-          <OptionChip checked={all} onChange={setAll}>All offices</OptionChip>
-          {db.OFFICES.map((o) => (
-            <OptionChip key={o.id} disabled={all} checked={all || sel.includes(o.id)} onChange={(v) => setSel(v ? [...sel, o.id] : sel.filter((x) => x !== o.id))}>{o.name}</OptionChip>
-          ))}
+          <button className="btn" onClick={() => void save()} disabled={busy || !changed}>{busy ? t('saving') : t('save')}</button>
+          <button className="btn ghost" onClick={() => setR(structuredClone(DEFAULT_RULES))}>{t('restore_defaults')}</button>
         </div>
       </div>
-      {err && <div className="note bad">{err}</div>}
-      <div className="row"><button className="btn" style={{ flex: 1 }} onClick={go}>Save holiday</button><button className="btn ghost" onClick={closeModal}>Cancel</button></div>
-    </>
+    </details>
   );
 }

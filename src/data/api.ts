@@ -1,58 +1,46 @@
-// Everything that talks to Supabase: loading the data a person may see, and saving changes.
-// Each write updates the in-memory store first so the screen reacts at once.
+// Everything that talks to Supabase.
 import type { PostgrestError } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
-import { addDays, fromMin } from '../lib/format';
-import { curMin, months, today } from '../lib/clock';
-import { calcDay, sigOf, sheet } from '../lib/rules';
-import { canApprove, inScope, isAdmin } from '../lib/access';
-import type { Approval, AttRecord, Employee, Holiday, Loc, Office, Perms, Profile, Role, Rules, Scan } from '../lib/types';
-import { DEFAULT_S, bump, db, setApprovals, setEmployees, setOffices } from './store';
+import { atDayMin, minOfDay, nowMs, setServerOffset, setTimezone, today } from '../lib/clock';
+import { addDays, daysIn } from '../lib/format';
+import { isAdmin } from '../lib/access';
+import type { Att, Holiday, LogEntry, Perm, PersonStatus, Profile, Rules, ScanRow, Settings, Site, Worker } from '../lib/types';
+import { DEFAULT_RULES, bump, db, dropAtt, putAtt, setSites, setWorkers, upsertWorker } from './store';
+import { saveBoot, type Boot } from './cache';
+import { newScanId } from '../lib/offline';
 
 type Row = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-const sb = () => {
+export const sb = () => {
   if (!supabase) throw new Error('Supabase is not configured');
   return supabase;
 };
+
+/** An error with a code the screens can translate (see i18n "err_*"). */
+export class AppError extends Error {
+  constructor(public code: string, message?: string) { super(message ?? code); }
+}
 function check<T>(res: { data: unknown; error: PostgrestError | null }): T {
-  if (res.error) throw new Error(res.error.message);
+  if (res.error) throw toAppError(res.error);
   return res.data as T;
 }
-export const stamp = () => today() + ' ' + fromMin(curMin());
-export const newId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, '');
+export function toAppError(e: { message?: string; code?: string } | null | undefined): AppError {
+  const msg = e?.message ?? 'error';
+  const known = ['not_allowed', 'reason_required', 'future_day', 'future_time', 'check_in_required', 'check_in_wrong_day', 'bad_times', 'bad_request'];
+  const k = known.find((x) => msg.includes(x));
+  if (k) return new AppError(k, msg);
+  if (e?.code === '42501' || /row-level security|permission denied/i.test(msg)) return new AppError('not_allowed', msg);
+  if (e?.code === '23505' || /duplicate key/i.test(msg)) return new AppError(/code/.test(msg) ? 'code_taken' : /sites_name/.test(msg) ? 'site_taken' : 'duplicate', msg);
+  if (/Failed to fetch|NetworkError|fetch failed|Load failed/i.test(msg)) return new AppError('offline', msg);
+  return new AppError('unknown', msg);
+}
 
-// ---------- row mapping ----------
-const toOffice = (r: Row): Office => ({ id: r.id, name: r.name, city: r.city, lat: r.lat, lng: r.lng, radius: r.radius, managerId: r.manager_emp_id, sort: r.sort });
-const toEmp = (r: Row): Employee => ({ id: r.id, code: r.code, name: r.name, officeId: r.office_id, title: r.title, supId: r.sup_id, idx: r.idx, badgeVer: r.badge_ver, badgeOnly: r.badge_only, perfect: r.perfect });
-const toHoliday = (r: Row): Holiday => ({ id: r.id, name: r.name, from: r.date_from, to: r.date_to, yearly: r.yearly, offices: r.offices ?? 'all' });
-const fromHoliday = (h: Holiday) => ({ id: h.id, name: h.name, date_from: h.from, date_to: h.to, yearly: h.yearly, offices: h.offices === 'all' ? null : h.offices });
-export const toProfile = (r: Row): Profile => ({ id: r.id, email: r.email, name: r.name, role: r.role, empId: r.emp_id, offices: r.offices ?? [], perms: r.perms ?? {}, note: r.note, test: r.is_test });
-export const toRec = (r: Row): AttRecord => ({
-  e: r.emp_id, d: r.date, type: r.type, leave: r.leave_type, in: r.check_in, out: r.check_out, bs: r.break_start, be: r.break_end,
-  li: r.loc_in, lo: r.loc_out, src: r.src, corrected: r.corrected, photoFlag: r.photo_flag, demo: r.demo,
-});
-const fromRec = (x: AttRecord) => ({
-  emp_id: x.e, date: x.d, type: x.type, leave_type: x.leave ?? null, check_in: x.in, check_out: x.out, break_start: x.bs, break_end: x.be,
-  loc_in: x.li, loc_out: x.lo, src: x.src ?? null, corrected: !!x.corrected, photo_flag: !!x.photoFlag, demo: false, updated_at: new Date().toISOString(),
-});
-const toAppr = (r: Row): Approval => ({ id: r.id, type: r.type, emp: r.emp_id, date: r.date, old: r.old, nw: r.nw, reason: r.reason, status: r.status, created: r.created, dec: r.decision });
-const fromAppr = (a: Approval) => ({ id: a.id, type: a.type, emp_id: a.emp, date: a.date, old: a.old ?? null, nw: a.nw ?? null, reason: a.reason ?? null, status: a.status, created: a.created ?? null, decision: a.dec ?? null });
-const toScan = (r: Row): Scan => ({
-  id: r.id, emp: r.emp_id, date: r.date, t: r.t, kind: r.kind, by: r.by_user, byName: r.by_name ?? '', office: r.office_id, photo: r.photo,
-  sim: r.sim, method: r.method, result: r.result, flag: r.flag, dist: r.dist, late: r.late, outside: r.outside,
-});
-const fromScan = (s: Scan) => ({
-  id: s.id, emp_id: s.emp, date: s.date, t: s.t, kind: s.kind, by_user: s.by, by_name: s.byName, office_id: s.office, photo: s.photo,
-  sim: s.sim, method: s.method, result: s.result, flag: s.flag, dist: s.dist, late: s.late ?? null, outside: s.outside ?? null,
-});
-
-/** PostgREST returns at most 1000 rows per request, so page through larger tables. */
-async function fetchAll(table: string, build: (q: any) => any, order: string[]): Promise<Row[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
+/** PostgREST returns at most 1000 rows per request, so page through larger results. */
+async function fetchAll(table: string, build: (q: any) => any, order: string[], cols = '*'): Promise<Row[]> { // eslint-disable-line @typescript-eslint/no-explicit-any
   const out: Row[] = [];
   const size = 1000;
   for (let from = 0; ; from += size) {
-    let q = build(sb().from(table).select('*'));
+    let q = build(sb().from(table).select(cols));
     for (const o of order) q = q.order(o);
     const rows = check<Row[]>(await q.range(from, from + size - 1));
     out.push(...rows);
@@ -61,234 +49,311 @@ async function fetchAll(table: string, build: (q: any) => any, order: string[]):
   return out;
 }
 
-// ---------- load ----------
-export async function fetchProfile(userId: string): Promise<Profile | null> {
+// ---------- row mapping ----------
+export const toProfile = (r: Row): Profile => ({
+  id: r.id, email: r.email, name: r.name, role: r.role, allSites: r.all_sites, sites: r.sites ?? [],
+  scan: r.can_scan, view: r.can_view, edit: r.can_edit, workers: r.can_workers, export: r.can_export,
+  lang: r.lang === 'ar' ? 'ar' : 'en', active: r.active, lastSeen: r.last_seen, createdAt: r.created_at,
+});
+const toSite = (r: Row): Site => ({ id: r.id, name: r.name, city: r.city, active: r.active, sort: r.sort });
+export const toWorker = (r: Row): Worker => ({
+  id: Number(r.id), code: r.code, name: r.name, siteId: r.site_id, trade: r.trade ?? '', idNumber: r.id_number,
+  phone: r.phone, photoPath: r.photo_path, status: r.status, joinedOn: r.joined_on, leftOn: r.left_on, note: r.note,
+});
+const toHoliday = (r: Row): Holiday => ({ id: r.id, name: r.name, from: r.date_from, to: r.date_to, yearly: r.yearly, sites: r.sites });
+export const toAtt = (r: Row): Att => ({
+  w: Number(r.worker_id), d: r.day, kind: r.kind, leave: r.leave_type,
+  inAt: r.check_in, outAt: r.check_out,
+  in: r.check_in ? minOfDay(r.check_in, r.day) : null,
+  out: r.check_out ? minOfDay(r.check_out, r.day) : null,
+  inSite: r.in_site, outSite: r.out_site, inSrc: r.in_src, outSrc: r.out_src, edited: !!r.edited, note: r.note,
+});
+const toSettings = (r: Row): Settings => ({
+  companyName: r.company_name, companyNameAr: r.company_name_ar ?? '', codePrefix: r.code_prefix,
+  timezone: r.timezone, dupMinutes: r.dup_minutes, rules: { ...DEFAULT_RULES, ...(r.rules as Partial<Rules>) },
+});
+export const toScan = (r: Row): ScanRow => ({
+  id: r.id, workerId: r.worker_id == null ? null : Number(r.worker_id), siteId: r.site_id, action: r.action, at: r.at,
+  offline: !!r.offline, method: r.method, otherSite: !!r.other_site, byName: r.by_name,
+});
+
+// ---------- start-up ----------
+export async function fetchMyProfile(userId: string): Promise<Profile | null> {
   const r = check<Row | null>(await sb().from('profiles').select('*').eq('id', userId).maybeSingle());
   return r ? toProfile(r) : null;
 }
 
-export async function demoTick() {
-  try { await sb().rpc('demo_tick'); } catch { /* sample data is optional */ }
+/** Correct for a wrong device clock: remember how far it is from the server's. */
+export async function syncClock() {
+  const t0 = Date.now();
+  const { data, error } = await sb().rpc('server_now');
+  if (error || !data) return;
+  const t1 = Date.now();
+  setServerOffset(new Date(data as string).getTime() - (t0 + t1) / 2);
 }
 
-export async function loadAll(me: Profile) {
-  await demoTick();
-  const M = months(), TODAY = today();
-  const monthFilter = M.length > 1
-    ? `and(date.gte.2026-05-01,date.lte.2026-05-31),date.gte.${M[1]}-01`
-    : 'date.gte.2026-05-01';
-  const [settings, offices, holidays, emps, profiles, att, appr, sign, scans] = await Promise.all([
+export async function loadBase(me: Profile) {
+  await syncClock().catch(() => undefined);
+  const [settings, sites, holidays, workers] = await Promise.all([
     sb().from('app_settings').select('*').eq('id', 1).maybeSingle().then(check<Row | null>),
-    fetchAll('offices', (q) => q, ['sort', 'id']),
-    fetchAll('holidays', (q) => q, ['id']),
-    fetchAll('employees', (q) => q, ['id']),
-    isAdmin(me) ? fetchAll('profiles', (q) => q, ['created_at', 'id']) : Promise.resolve([] as Row[]),
-    fetchAll('attendance', (q) => q.or(monthFilter), ['emp_id', 'date']),
-    fetchAll('approvals', (q) => q, ['inserted_at', 'id']),
-    fetchAll('signoffs', (q) => q, ['emp_id', 'ym']),
-    fetchAll('scans', (q) => q.gte('date', addDays(TODAY, -31)), ['date', 't', 'id']),
+    fetchAll('sites', (q) => q, ['sort', 'name']),
+    fetchAll('holidays', (q) => q, ['date_from']),
+    fetchAll('workers', (q) => q, ['id']),
   ]);
-  if (settings) { db.S = { ...DEFAULT_S, ...(settings.rules as Rules) }; db.tz = settings.timezone || 'Asia/Dubai'; }
-  setOffices(offices.map(toOffice));
-  db.HOLIDAYS = holidays.map(toHoliday);
-  setEmployees(emps.map(toEmp));
-  db.USERS = isAdmin(me) ? profiles.map(toProfile) : [me];
+  if (settings) { db.settings = toSettings(settings); setTimezone(db.settings.timezone); }
+  setSites(sites.map(toSite));
+  db.holidays = holidays.map(toHoliday);
+  setWorkers(workers.map(toWorker));
   db.me = me;
-  db.REC = new Map(att.map((r) => { const x = toRec(r); return [x.e + '|' + x.d, x]; }));
-  setApprovals(appr.map(toAppr));
-  db.SIGN = {};
-  for (const s of sign) db.SIGN[s.emp_id + '|' + s.ym] = { by: s.by_name, at: s.at, sig: s.sig };
-  db.SCANS = scans.map(toScan);
+  if (isAdmin(me)) await loadPeople();
   db.loaded = true;
+  db.offline = false;
+  saveBoot({ at: Date.now(), profile: me, settings: db.settings, sites: db.sites, holidays: db.holidays });
   bump();
-  if (canApprove(me) || isAdmin(me)) {
-    await fixSeedSignoffs(me).catch(() => undefined);
-    await syncOt().catch(() => undefined);
-  }
 }
 
-/** Sample sign-offs arrive as sig 'seed'; replace with the real totals fingerprint. */
-async function fixSeedSignoffs(me: Profile) {
-  const rows: Row[] = [];
-  for (const [k, s] of Object.entries(db.SIGN)) {
-    if (s.sig !== 'seed') continue;
-    const [id, ym] = k.split('|');
-    const e = db.EMPMAP[+id];
-    if (!e || !inScope(me, e.id)) continue;
-    s.sig = sigOf(sheet(e, ym).t);
-    rows.push({ emp_id: e.id, ym, by_name: s.by, at: s.at, sig: s.sig });
-  }
-  if (rows.length) check(await sb().from('signoffs').upsert(rows));
+/** Open the app from the copy kept on this device (no internet). Only the scanner works fully. */
+export function bootFromCache(b: Boot) {
+  db.settings = { ...b.settings, rules: { ...DEFAULT_RULES, ...b.settings.rules } };
+  setTimezone(db.settings.timezone);
+  setSites(b.sites);
+  db.holidays = b.holidays;
+  db.me = b.profile;
+  db.loaded = true;
+  db.offline = true;
+  bump();
 }
 
-// ---------- overtime approvals ----------
-/** Make sure every day with overtime above the limit has an approval item, and void stale ones. */
-export async function syncOt(onlyEmp?: number) {
+/** Fetch the worker list again (other people may have added workers). */
+export async function reloadWorkers() {
+  const rows = await fetchAll('workers', (q) => q, ['id']);
+  setWorkers(rows.map(toWorker));
   bump();
-  const S = db.S, add: Approval[] = [], change: Approval[] = [];
-  for (const rec of db.REC.values()) {
-    if (rec.type !== 'work' || (onlyEmp != null && rec.e !== onlyEmp)) continue;
-    const emp = db.EMPMAP[rec.e];
-    if (!emp) continue;
-    const r = calcDay(emp, rec.d), k = rec.e + '|' + rec.d;
-    if (r.live) continue;
-    if (r.otFull > S.otApproveAbove) {
-      const it = db.OTMAP.get(k);
-      if (!it) { const n: Approval = { id: newId(), type: 'ot', emp: rec.e, date: rec.d, status: 'pending', created: stamp() }; db.APPROVALS.push(n); db.OTMAP.set(k, n); add.push(n); }
-      else if (it.status === 'void') { it.status = 'pending'; change.push(it); }
-    } else {
-      const it = db.OTMAP.get(k);
-      if (it && it.status === 'pending') { it.status = 'void'; change.push(it); }
-    }
-  }
-  bump();
-  if (add.length) {
-    const { error } = await sb().from('approvals').insert(add.map(fromAppr));
-    // One already exists (or is out of reach) for some day: fall back to one at a time.
-    if (error) for (const a of add) await sb().from('approvals').insert(fromAppr(a));
-  }
-  for (const it of change) await sb().from('approvals').update({ status: it.status }).eq('id', it.id);
+}
+
+export async function touchMe(lang?: 'en' | 'ar') {
+  await sb().rpc('touch_me', { p_lang: lang ?? null });
 }
 
 // ---------- attendance ----------
-export async function selfMark(kind: 'in' | 'out' | 'break_start' | 'break_end', loc: Loc | null) {
-  const row = check<Row>(await sb().rpc('self_mark', { p_kind: kind, p_loc: loc }).single());
-  const rec = toRec(row);
-  db.REC.set(rec.e + '|' + rec.d, rec);
+/** Attendance for every visible worker in a month. */
+export async function loadMonth(ym: string) {
+  const from = `${ym}-01`, to = `${ym}-${String(daysIn(ym)).padStart(2, '0')}`;
+  const rows = await fetchAll('attendance', (q) => q.gte('day', from).lte('day', to), ['worker_id', 'day']);
+  const m = new Map<string, Att>();
+  for (const r of rows) { const a = toAtt(r); m.set(a.w + '|' + a.d, a); }
+  db.months.set(ym, m);
   bump();
-  if (kind === 'out') await syncOt(rec.e).catch(() => undefined);
-  return rec;
 }
 
-export async function saveRecord(rec: AttRecord) {
-  rec.demo = false;
-  db.REC.set(rec.e + '|' + rec.d, rec);
+/** Yesterday and today (for night shifts still open), for the Today page. */
+export async function loadRecent() {
+  const T = today(), Y = addDays(T, -1);
+  const rows = await fetchAll('attendance', (q) => q.gte('day', Y).lte('day', T), ['worker_id', 'day']);
+  db.recent = new Map(rows.map((r) => { const a = toAtt(r); return [a.w + '|' + a.d, a] as const; }));
+  db.recentAt = nowMs();
   bump();
-  check(await sb().from('attendance').upsert(fromRec(rec)));
 }
 
-/** Clear today's marks for these workers so they can be scanned again. */
-export async function clearToday(ids: number[]) {
-  const d = today();
-  ids.forEach((id) => db.REC.delete(id + '|' + d));
-  db.SCANS = db.SCANS.filter((s) => !(s.date === d && s.emp != null && ids.includes(s.emp)));
+/** One worker's month, plus the change history for it. */
+export async function loadWorkerMonth(workerId: number, ym: string): Promise<LogEntry[]> {
+  const from = `${ym}-01`, to = `${ym}-${String(daysIn(ym)).padStart(2, '0')}`;
+  const [rows, logs] = await Promise.all([
+    fetchAll('attendance', (q) => q.eq('worker_id', workerId).gte('day', from).lte('day', to), ['day']),
+    fetchAll('attendance_log', (q) => q.eq('worker_id', workerId).gte('day', from).lte('day', to), ['at']),
+  ]);
+  const m = db.months.get(ym) ?? new Map<string, Att>();
+  for (const [k] of m) if (k.startsWith(workerId + '|')) m.delete(k);
+  for (const r of rows) { const a = toAtt(r); m.set(a.w + '|' + a.d, a); }
+  db.months.set(ym, m);
   bump();
-  check(await sb().from('demo_skip').upsert(ids.map((id) => ({ emp_id: id, date: d }))));
-  check(await sb().from('attendance').delete().eq('date', d).in('emp_id', ids));
-  check(await sb().from('scans').delete().eq('date', d).in('emp_id', ids));
+  return logs.map((l) => ({ id: Number(l.id), w: Number(l.worker_id), d: l.day, before: l.before, after: l.after, reason: l.reason, byName: l.by_name, at: l.at }));
 }
 
-// ---------- approvals and sign-off ----------
-export async function addApproval(a: Approval) {
-  db.APPROVALS.push(a);
-  if (a.type === 'ot') db.OTMAP.set(a.emp + '|' + a.date, a);
+export interface DayEdit { kind: 'work' | 'leave' | 'absent' | 'clear'; inMin: number | null; outMin: number | null; leave: string | null; note: string; reason: string }
+export async function editDay(w: Worker, day: string, e: DayEdit) {
+  check(await sb().rpc('edit_attendance', {
+    p_worker: w.id, p_day: day, p_kind: e.kind,
+    p_in: e.kind === 'work' && e.inMin != null ? atDayMin(day, e.inMin) : null,
+    p_out: e.kind === 'work' && e.outMin != null ? atDayMin(day, e.outMin) : null,
+    p_leave: e.kind === 'leave' ? e.leave : null, p_note: e.note || null, p_reason: e.reason,
+  }));
+  const r = check<Row | null>(await sb().from('attendance').select('*').eq('worker_id', w.id).eq('day', day).maybeSingle());
+  dropAtt(w.id, day);
+  if (r) { const a = toAtt(r); putAtt([a]); if (db.recent.size && (day === today() || day === addDays(today(), -1))) db.recent.set(a.w + '|' + a.d, a); }
   bump();
-  check(await sb().from('approvals').insert(fromAppr(a)));
-}
-export async function saveApproval(a: Approval) {
-  bump();
-  check(await sb().from('approvals').update({ status: a.status, decision: a.dec ?? null }).eq('id', a.id));
-}
-export async function signOff(empId: number, ym: string, by: string) {
-  const e = db.EMPMAP[empId];
-  const s = { by, at: stamp(), sig: sigOf(sheet(e, ym).t) };
-  db.SIGN[empId + '|' + ym] = s;
-  bump();
-  check(await sb().from('signoffs').upsert({ emp_id: empId, ym, by_name: s.by, at: s.at, sig: s.sig }));
 }
 
-// ---------- scans ----------
-export async function addScan(s: Scan) {
-  db.SCANS.push(s);
-  bump();
-  check(await sb().from('scans').insert(fromScan(s)));
+export async function fetchScans(opts: { from: string; to: string; workerId?: number; siteId?: string; mineOnly?: string }): Promise<ScanRow[]> {
+  const rows = await fetchAll('scans', (q) => {
+    let x = q.gte('at', opts.from).lt('at', opts.to);
+    if (opts.workerId != null) x = x.eq('worker_id', opts.workerId);
+    if (opts.siteId) x = x.eq('site_id', opts.siteId);
+    if (opts.mineOnly) x = x.eq('by_user', opts.mineOnly);
+    return x;
+  }, ['at']);
+  return rows.map(toScan);
 }
-export async function setPhotoFlag(s: Scan, on: boolean) {
-  s.flag = on;
-  const rec = s.emp != null ? db.REC.get(s.emp + '|' + s.date) : null;
-  if (rec) rec.photoFlag = db.SCANS.some((x) => x.emp === s.emp && x.date === s.date && x.flag && x.result === 'ok');
+
+// ---------- workers ----------
+export interface WorkerInput { code: string; name: string; siteId: string; trade: string; idNumber: string; phone: string; joinedOn: string; note: string }
+const fromWorker = (x: WorkerInput) => ({
+  code: x.code.trim() ? x.code.trim().toUpperCase() : null, name: x.name, site_id: x.siteId, trade: x.trade,
+  id_number: x.idNumber || null, phone: x.phone || null, joined_on: x.joinedOn || null, note: x.note || null,
+});
+
+export async function createWorker(x: WorkerInput): Promise<Worker> {
+  const r = check<Row>(await sb().from('workers').insert(fromWorker(x)).select('*').single());
+  const w = toWorker(r);
+  upsertWorker(w);
   bump();
-  check(await sb().from('scans').update({ flag: on }).eq('id', s.id));
-  if (rec && rec.e != null) await sb().from('attendance').update({ photo_flag: rec.photoFlag }).eq('emp_id', rec.e).eq('date', rec.d);
+  return w;
 }
-export async function reissueBadge(empId: number) {
-  const v = check<number>(await sb().rpc('reissue_badge', { p_emp: empId }));
-  const e = db.EMPMAP[empId];
-  if (e) e.badgeVer = v;
+export async function updateWorker(id: number, x: Partial<WorkerInput> & { status?: 'active' | 'left'; photoPath?: string | null }): Promise<Worker> {
+  const patch: Row = {};
+  if (x.code !== undefined) patch.code = x.code.trim() ? x.code.trim().toUpperCase() : null;
+  if (x.name !== undefined) patch.name = x.name;
+  if (x.siteId !== undefined) patch.site_id = x.siteId;
+  if (x.trade !== undefined) patch.trade = x.trade;
+  if (x.idNumber !== undefined) patch.id_number = x.idNumber || null;
+  if (x.phone !== undefined) patch.phone = x.phone || null;
+  if (x.joinedOn !== undefined) patch.joined_on = x.joinedOn || null;
+  if (x.note !== undefined) patch.note = x.note || null;
+  if (x.status !== undefined) patch.status = x.status;
+  if (x.photoPath !== undefined) patch.photo_path = x.photoPath;
+  const r = check<Row>(await sb().from('workers').update(patch).eq('id', id).select('*').single());
+  const w = toWorker(r);
+  upsertWorker(w);
   bump();
+  return w;
+}
+export async function deleteWorker(id: number) {
+  check(await sb().from('workers').delete().eq('id', id));
+  setWorkers(db.workers.filter((w) => w.id !== id));
+  bump();
+}
+
+/** Save a new photo for a worker and remove the old one. */
+export async function setWorkerPhoto(w: Worker, jpeg: Blob): Promise<Worker> {
+  const path = `${w.id}/${newScanId()}.jpg`;
+  const up = await sb().storage.from('worker-photos').upload(path, jpeg, { contentType: 'image/jpeg', upsert: false });
+  if (up.error) throw toAppError(up.error);
+  const old = w.photoPath;
+  const nw = await updateWorker(w.id, { photoPath: path });
+  if (old) await sb().storage.from('worker-photos').remove([old]).catch(() => undefined);
+  return nw;
+}
+
+/** The active card token of each worker (for printing cards). */
+export async function fetchTokens(workerIds: number[]): Promise<Record<number, string>> {
+  const out: Record<number, string> = {};
+  for (let i = 0; i < workerIds.length; i += 200) {
+    const part = workerIds.slice(i, i + 200);
+    const rows = check<Row[]>(await sb().from('badge_tokens').select('worker_id, token').eq('active', true).in('worker_id', part));
+    for (const r of rows) out[Number(r.worker_id)] = r.token;
+  }
+  return out;
+}
+export async function reissueCard(workerId: number): Promise<string> {
+  return check<string>(await sb().rpc('reissue_badge', { p_worker: workerId }));
 }
 
 // ---------- settings ----------
-export async function saveRules(rules: Rules) {
-  db.S = structuredClone(rules);
+export async function saveSettings(s: Settings) {
+  const r = check<Row>(await sb().from('app_settings').update({
+    company_name: s.companyName, company_name_ar: s.companyNameAr, code_prefix: s.codePrefix,
+    timezone: s.timezone, dup_minutes: s.dupMinutes, rules: s.rules,
+  }).eq('id', 1).select('*').single());
+  db.settings = toSettings(r);
+  setTimezone(db.settings.timezone);
   bump();
-  check(await sb().from('app_settings').update({ rules, updated_at: new Date().toISOString() }).eq('id', 1));
-  await syncOt().catch(() => undefined);
 }
-export async function saveOffices(list: Office[]) {
-  setOffices(list);
+export async function saveSite(s: Omit<Site, 'id'> & { id?: string }) {
+  const body = { name: s.name.trim(), city: s.city.trim(), active: s.active, sort: s.sort };
+  const r = s.id
+    ? check<Row>(await sb().from('sites').update(body).eq('id', s.id).select('*').single())
+    : check<Row>(await sb().from('sites').insert(body).select('*').single());
+  const site = toSite(r);
+  setSites([...db.sites.filter((x) => x.id !== site.id), site]);
   bump();
-  check(await sb().from('offices').upsert(list.map((o) => ({ id: o.id, name: o.name, city: o.city, lat: o.lat, lng: o.lng, radius: o.radius, sort: o.sort ?? 0 }))));
+  return site;
 }
-export async function deleteOffice(id: string) {
-  setOffices(db.OFFICES.filter((o) => o.id !== id));
-  db.HOLIDAYS.forEach((h) => { if (h.offices !== 'all') h.offices = h.offices.filter((x) => x !== id); });
-  db.USERS.forEach((u) => { u.offices = u.offices.filter((x) => x !== id); });
+export async function saveHoliday(h: Omit<Holiday, 'id'> & { id?: string }) {
+  const body = { name: h.name.trim(), date_from: h.from, date_to: h.to, yearly: h.yearly, sites: h.sites };
+  const r = h.id
+    ? check<Row>(await sb().from('holidays').update(body).eq('id', h.id).select('*').single())
+    : check<Row>(await sb().from('holidays').insert(body).select('*').single());
+  const x = toHoliday(r);
+  db.holidays = [...db.holidays.filter((y) => y.id !== x.id), x].sort((a, b) => a.from.localeCompare(b.from));
   bump();
-  check(await sb().from('offices').delete().eq('id', id));
-}
-export async function saveHoliday(h: Holiday) {
-  const i = db.HOLIDAYS.findIndex((x) => x.id === h.id);
-  if (i >= 0) db.HOLIDAYS[i] = h; else db.HOLIDAYS.push(h);
-  bump();
-  check(await sb().from('holidays').upsert(fromHoliday(h)));
-  await syncOt().catch(() => undefined);
 }
 export async function deleteHoliday(id: string) {
-  db.HOLIDAYS = db.HOLIDAYS.filter((h) => h.id !== id);
-  bump();
   check(await sb().from('holidays').delete().eq('id', id));
-  await syncOt().catch(() => undefined);
+  db.holidays = db.holidays.filter((h) => h.id !== id);
+  bump();
 }
 
 // ---------- people and access ----------
-export async function saveProfile(p: Profile) {
+export async function loadPeople() {
+  const [rows, st] = await Promise.all([
+    fetchAll('profiles', (q) => q, ['created_at']),
+    sb().rpc('people_status').then((r) => check<Row[]>(r)),
+  ]);
+  db.people = rows.map(toProfile);
+  db.peopleStatus = Object.fromEntries(st.map((s) => [s.id, { confirmed: !!s.confirmed, lastSignIn: s.last_sign_in } as PersonStatus]));
   bump();
-  check(await sb().from('profiles').update({ role: p.role, offices: p.offices, perms: p.perms }).eq('id', p.id));
 }
 
-async function adminCall(body: Record<string, unknown>) {
+export interface AccessInput { role: 'hr' | 'staff'; allSites: boolean; sites: string[]; perms: Record<Perm, boolean> }
+export async function saveAccess(id: string, a: AccessInput & { name?: string; active?: boolean }) {
+  const patch: Row = {
+    role: a.role, all_sites: a.allSites, sites: a.allSites ? [] : a.sites,
+    can_scan: a.perms.scan, can_view: a.perms.view || a.perms.edit || a.perms.workers || a.perms.export,
+    can_edit: a.perms.edit, can_workers: a.perms.workers, can_export: a.perms.export,
+  };
+  if (a.name !== undefined) patch.name = a.name.trim();
+  if (a.active !== undefined) patch.active = a.active;
+  const r = check<Row>(await sb().from('profiles').update(patch).eq('id', id).select('*').single());
+  const p = toProfile(r);
+  db.people = db.people.map((x) => (x.id === p.id ? p : x));
+  bump();
+}
+export async function setPersonActive(id: string, active: boolean) {
+  const r = check<Row>(await sb().from('profiles').update({ active }).eq('id', id).select('*').single());
+  const p = toProfile(r);
+  db.people = db.people.map((x) => (x.id === p.id ? p : x));
+  bump();
+}
+
+async function adminCall<T = Row>(body: Row): Promise<T> {
   const { data, error } = await sb().functions.invoke('admin-users', { body });
   if (error) {
-    let msg = error.message;
     const res = (error as { context?: Response }).context;
-    try { const j = await res?.json(); if (j?.error || j?.message) msg = j.error || j.message; } catch { /* keep message */ }
-    if (res?.status === 404 || /Failed to send|FunctionsFetchError/i.test(msg)) msg = 'The admin-users server function is not deployed yet. See README: "Deploy the Edge Function".';
-    throw new Error(msg);
+    let j: Row | null = null;
+    try { j = await res?.json(); } catch { /* not json */ }
+    if (j?.error) throw new AppError(j.error, j.message);
+    if (res?.status === 404 || /Failed to send|FunctionsFetchError|FunctionsRelayError/i.test(error.message)) throw new AppError('no_function', error.message);
+    throw toAppError(error);
   }
-  if (data?.error) throw new Error(data.error);
-  return data;
+  if (data?.error) throw new AppError(data.error, data.message);
+  return data as T;
 }
-export async function createPerson(p: { role: Role; email: string; password: string; name: string; empId: number | null; offices: string[]; perms: Perms }) {
-  const res = await adminCall({ action: 'create', ...p });
-  const prof = check<Row | null>(await sb().from('profiles').select('*').eq('id', res.id).maybeSingle());
-  if (prof) db.USERS.push(toProfile(prof));
-  bump();
-  return res as { name: string; email: string; role: Role };
+const appUrl = () => window.location.origin;
+
+export interface InviteInput extends AccessInput { name: string; email: string; lang: 'en' | 'ar'; delivery: 'email' | 'link' | 'password'; password?: string }
+export async function invitePerson(x: InviteInput): Promise<{ id: string; link?: string; emailed?: boolean }> {
+  const res = await adminCall<{ id: string; link?: string; emailed?: boolean }>({
+    action: 'invite', email: x.email.trim().toLowerCase(), name: x.name.trim(), lang: x.lang, delivery: x.delivery,
+    password: x.password, redirectTo: appUrl(), role: x.role, all_sites: x.allSites, sites: x.sites, perms: x.perms,
+  });
+  await loadPeople();
+  return res;
 }
-export const resetPassword = (userId: string, password: string) => adminCall({ action: 'reset_password', userId, password });
+export const resendInvite = (userId: string, delivery: 'email' | 'link') =>
+  adminCall<{ link?: string; emailed?: boolean }>({ action: 'resend', userId, delivery, redirectTo: appUrl() });
+export const setPassword = (userId: string, password: string) => adminCall({ action: 'set_password', userId, password });
 export async function removePerson(userId: string) {
-  await adminCall({ action: 'delete', userId });
-  db.USERS = db.USERS.filter((u) => u.id !== userId);
+  await adminCall({ action: 'remove', userId });
+  db.people = db.people.filter((p) => p.id !== userId);
   bump();
-}
-
-// ---------- demo ----------
-export async function demoReset(me: Profile) {
-  check(await sb().rpc('demo_reset'));
-  await loadAll(me);
-}
-
-export async function checkRegistration(code: string, email: string) {
-  return check<string>(await sb().rpc('check_registration', { p_code: code, p_email: email }));
 }

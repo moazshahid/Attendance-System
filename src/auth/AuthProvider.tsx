@@ -1,112 +1,165 @@
-// Supabase Auth session + the signed-in person's profile + loading their data.
+// Supabase session + the signed-in person's profile + loading their data.
+// If the phone has no internet when the app opens, it starts from the copy kept on the
+// device (src/data/cache.ts) so the gate scanner still works, and reloads once online.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { checkRegistration, demoTick, fetchProfile, loadAll } from '../data/api';
+import { AppError, bootFromCache, fetchMyProfile, loadBase, syncClock, toAppError, touchMe } from '../data/api';
+import { clearBoot, loadBoot, storedUserId } from '../data/cache';
 import { db, resetStore } from '../data/store';
+import { getLang, setLang } from '../i18n';
 import { setRemember, supabase } from '../lib/supabase';
 import type { Profile } from '../lib/types';
 
-type Phase = 'loading' | 'signedout' | 'noprofile' | 'ready' | 'error';
+export type Phase = 'loading' | 'signedout' | 'noprofile' | 'inactive' | 'ready' | 'error';
 interface AuthCtx {
   phase: Phase;
   me: Profile | null;
   error: string;
-  /** Email of the account that just signed out, for the "You're signed out" page. */
-  outEmail: string;
-  outMsg: string;
+  /** Running from the copy on this device (no internet when the app opened). */
+  offline: boolean;
   signIn: (email: string, password: string, remember: boolean) => Promise<string | null>;
-  register: (code: string, email: string, password: string) => Promise<string | null>;
-  signOut: (msg?: string) => Promise<void>;
-  reload: () => Promise<void>;
+  signOut: () => Promise<void>;
+  /** Load everything again for the current session. */
+  restart: () => Promise<void>;
+  changeLang: (l: 'en' | 'ar') => void;
 }
 const Ctx = createContext<AuthCtx | null>(null);
 export const useAuth = () => { const c = useContext(Ctx); if (!c) throw new Error('useAuth outside provider'); return c; };
+
+const langChosenOnDevice = () => { try { return localStorage.getItem('att-lang') != null; } catch { return false; } };
+const isOfflineError = (e: unknown) => (e instanceof AppError ? e.code === 'offline' : toAppError(e as Error).code === 'offline');
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [me, setMe] = useState<Profile | null>(null);
   const [error, setError] = useState('');
-  const [out, setOut] = useState({ email: '', msg: '' });
+  const [offline, setOffline] = useState(false);
   const loadingFor = useRef<string | null>(null);
+  const userRef = useRef<string | null>(null);
+
+  const startOffline = useCallback((userId: string) => {
+    const b = loadBoot(userId);
+    if (!b || !b.profile.active) return false;
+    bootFromCache(b);
+    userRef.current = userId;
+    setMe(b.profile);
+    setOffline(true);
+    setPhase('ready');
+    return true;
+  }, []);
 
   const start = useCallback(async (userId: string) => {
     if (loadingFor.current === userId) return;
     loadingFor.current = userId;
-    setPhase('loading');
+    if (userRef.current && userRef.current !== userId) { resetStore(); setMe(null); }
+    if (!db.loaded) setPhase('loading');
     try {
-      const p = await fetchProfile(userId);
-      if (!p) { setMe(null); setPhase('noprofile'); return; }
-      await loadAll(p);
+      const p = await fetchMyProfile(userId);
+      userRef.current = userId;
+      if (!p) { clearBoot(userId); setMe(null); setPhase('noprofile'); return; }
+      if (!p.active) { clearBoot(userId); setMe(p); setPhase('inactive'); return; }
+      // The language chosen on this device wins; otherwise use the one HR chose for the person.
+      if (langChosenOnDevice()) p.lang = getLang(); else setLang(p.lang);
+      await loadBase(p);
       setMe(p);
+      setOffline(false);
       setPhase('ready');
+      void touchMe(getLang()).catch(() => undefined);
     } catch (e) {
+      if (isOfflineError(e) && startOffline(userId)) return;
       setError((e as Error).message);
       setPhase('error');
     } finally {
       loadingFor.current = null;
     }
-  }, []);
+  }, [startOffline]);
 
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) start(data.session.user.id); else setPhase('signedout');
+    let live = true;
+    supabase.auth.getSession().then(({ data, error: e }) => {
+      if (!live) return;
+      if (data.session) { void start(data.session.user.id); return; }
+      // No usable session: either signed out, or the token could not be refreshed offline.
+      const uid = storedUserId();
+      if (e && uid && isOfflineError(e) && startOffline(uid)) return;
+      setPhase('signedout');
+    }).catch(() => {
+      const uid = storedUserId();
+      if (!(uid && startOffline(uid))) setPhase('signedout');
     });
     const { data: sub } = supabase.auth.onAuthStateChange((ev, session) => {
-      if (ev === 'SIGNED_OUT') { resetStore(); setMe(null); setPhase('signedout'); }
-      if (ev === 'SIGNED_IN' && session && !db.loaded) start(session.user.id);
+      // Supabase asks not to call it from inside this callback, so start on the next tick.
+      if (ev === 'SIGNED_OUT') {
+        userRef.current = null;
+        resetStore(); setMe(null); setOffline(false); setPhase('signedout');
+      } else if ((ev === 'SIGNED_IN' || ev === 'PASSWORD_RECOVERY') && session) {
+        if (session.user.id !== userRef.current || !db.loaded) window.setTimeout(() => void start(session.user.id), 0);
+      }
     });
-    return () => sub.subscription.unsubscribe();
-  }, [start]);
+    return () => { live = false; sub.subscription.unsubscribe(); };
+  }, [start, startOffline]);
 
-  // Keep the shared sample data moving (people arriving, leaving) while the app is open.
+  // Opened without internet: load properly as soon as the connection is back.
   useEffect(() => {
-    if (phase !== 'ready' || !me) return;
-    const id = window.setInterval(async () => {
+    if (!offline || !supabase) return;
+    const retry = async () => {
+      const { data } = await supabase!.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (data.session) void start(data.session.user.id);
+    };
+    window.addEventListener('online', retry);
+    const id = window.setInterval(() => { if (navigator.onLine) void retry(); }, 60_000);
+    return () => { window.removeEventListener('online', retry); window.clearInterval(id); };
+  }, [offline, start]);
+
+  // Keep the clock corrected and "last seen" fresh while the app is open.
+  useEffect(() => {
+    if (phase !== 'ready' || offline) return;
+    const id = window.setInterval(() => {
       if (document.hidden) return;
-      await demoTick();
-      try { await loadAll(me); } catch { /* keep what we have */ }
-    }, 5 * 60 * 1000);
+      void syncClock().catch(() => undefined);
+      void touchMe().catch(() => undefined);
+    }, 10 * 60 * 1000);
     return () => window.clearInterval(id);
-  }, [phase, me]);
+  }, [phase, offline]);
 
   const signIn = useCallback(async (email: string, password: string, remember: boolean) => {
-    if (!supabase) return 'Supabase is not configured.';
+    if (!supabase) return 'config';
     setRemember(remember);
     const { data, error: e } = await supabase.auth.signInWithPassword({ email, password });
-    if (e || !data.session) return /invalid/i.test(e?.message ?? '') ? 'Email or password is incorrect.' : e?.message ?? 'Could not sign in.';
-    setOut({ email: '', msg: '' });
+    if (e || !data.session) {
+      const m = e?.message ?? '';
+      if (/invalid/i.test(m)) return 'bad_login';
+      if (/fetch|network/i.test(m)) return 'offline';
+      if (/rate|too many/i.test(m)) return 'too_many';
+      return 'unknown';
+    }
     await start(data.session.user.id);
     return null;
   }, [start]);
 
-  const register = useCallback(async (code: string, email: string, password: string) => {
-    if (!supabase) return 'Supabase is not configured.';
-    const n = parseInt(String(code).replace(/\D/g, ''), 10);
-    const empCode = isNaN(n) ? '' : 'NEC-' + String(n).padStart(4, '0');
-    const chk = empCode ? await checkRegistration(empCode, email).catch(() => 'error') : 'no_employee';
-    if (chk === 'no_employee') return 'That employee number was not found. Check your badge, for example NEC-0042.';
-    if (chk === 'has_login') return `${empCode} already has an account. Sign in instead, or ask HR to reset it.`;
-    if (chk === 'email_taken') return 'An account with this email already exists.';
-    if (chk !== 'ok') return 'Could not check the employee number. Please try again.';
-    setRemember(true);
-    const { data, error: e } = await supabase.auth.signUp({ email, password, options: { data: { emp_code: empCode }, emailRedirectTo: window.location.origin } });
-    if (e) return e.message;
-    if (!data.session) return 'CONFIRM_EMAIL';
-    await start(data.session.user.id);
-    return null;
-  }, [start]);
-
-  const signOut = useCallback(async (msg = '') => {
-    setOut({ email: me?.email ?? '', msg });
-    if (supabase) await supabase.auth.signOut();
+  const signOut = useCallback(async () => {
+    const uid = userRef.current;
+    if (supabase) await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+    if (uid) clearBoot(uid);
+    userRef.current = null;
     resetStore();
     setMe(null);
+    setOffline(false);
     setPhase('signedout');
-  }, [me]);
+  }, []);
 
-  const reload = useCallback(async () => { if (me) await loadAll(me); }, [me]);
+  const restart = useCallback(async () => {
+    if (!supabase) return;
+    const { data } = await supabase.auth.getSession();
+    if (data.session) { db.loaded = false; await start(data.session.user.id); }
+  }, [start]);
 
-  const value = useMemo(() => ({ phase, me, error, outEmail: out.email, outMsg: out.msg, signIn, register, signOut, reload }),
-    [phase, me, error, out, signIn, register, signOut, reload]);
+  const changeLang = useCallback((l: 'en' | 'ar') => {
+    setLang(l);
+    if (db.me) { db.me.lang = l; if (!db.offline) void touchMe(l).catch(() => undefined); }
+  }, []);
+
+  const value = useMemo(() => ({ phase, me, error, offline, signIn, signOut, restart, changeLang }),
+    [phase, me, error, offline, signIn, signOut, restart, changeLang]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

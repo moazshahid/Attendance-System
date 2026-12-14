@@ -10,6 +10,8 @@
 @import "./components.css" layer(components);
 @import "./pages.css" layer(components);
 @import "./auth.css" layer(components);
+@import "./app.css" layer(components);
+@import "./rtl.css" layer(components);
 
 /* Design tokens available as Tailwind utilities: bg-card, text-muted, border-line, text-primary ... */
 @theme inline {

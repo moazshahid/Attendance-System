@@ -1,390 +1,437 @@
+// Gate scanner. The guard scans each worker's card on the way in and on the way out.
+// Works without internet: scans are kept on the phone and sent automatically later.
 import jsQR from 'jsqr';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
-import { LocationPicker, resolveLoc, SIMS, type LocChoice } from '../components/LocationPicker';
+import { Icon } from '../components/Icon';
 import { useUI } from '../components/Overlay';
-import { Photo, PhotoModal, Placeholder } from '../components/ScanPhotos';
-import { Av, Denied, Empty, Field, PageHead, Pill, StatusBadge, Tabs } from '../components/ui';
-import { addScan, clearToday, newId, saveRecord, setPhotoFlag, syncOt } from '../data/api';
+import { Empty, PageHead, Pill, WorkerPhoto } from '../components/ui';
 import { db, useDb } from '../data/store';
-import { useRefresh } from '../data/viewState';
-import { badgeToken, parseBadge } from '../lib/badges';
-import { canApprove, canScan, inScope, scope, visibleOffices } from '../lib/access';
-import { curMin, today } from '../lib/clock';
-import { addDays, fmtDist, fmtH, fmtHM, fmtShort, fmtT } from '../lib/format';
-import { calcDay } from '../lib/rules';
-import type { AttRecord, Employee, Loc, Profile, Scan as ScanT } from '../lib/types';
+import { t, useLang, type TKey } from '../i18n';
+import { sitesListFor } from '../lib/access';
+import { qrText, tokenFromQr } from '../lib/badges';
+import { minAt, nowMs } from '../lib/clock';
+import { fmtHM, fmtT } from '../lib/format';
+import {
+  doneToday, failedScans, newScanId, photoGet, queueRemove, refreshRoster, rosterGet, submitScan, syncQueue,
+  useOnline, usePending, waitingScans, onQueueChange, type QueuedScan, type Roster, type RosterWorker, type ScanResult, type SendOutcome,
+} from '../lib/offline';
+import { photoUrl } from '../lib/photos';
 
-type Tone = 'ok' | 'warn' | 'bad';
-interface Result { tone: Tone; title: string; msg: string; time?: string; at: string; emp: Employee | null; entry?: ScanT; photo: string | null }
+interface Who { id: number; code: string; name: string; trade: string; siteId: string; photoPath: string | null }
+type Tone = 'ok' | 'info' | 'warn' | 'bad';
+interface Shown {
+  key: string; tone: Tone; title: string; detail?: string; who: Who | null; time: string | null;
+  chips: string[]; sending?: boolean;
+}
+interface Line { id: string; who: Who | null; code: string; action: string; tone: Tone; at: string; waiting: boolean; failed?: string }
 
-// Scanner state survives moving between pages, like the rest of the screen state.
-const SC = {
-  tab: 'scan' as 'scan' | 'log', mode: 'auto' as 'auto' | 'in' | 'out', office: null as string | null,
-  loc: { src: 'sim', sim: 'in', gps: { state: 'idle' } } as LocChoice,
-  last: null as Result | null, recent: [] as { tone: Tone; title: string; emp: string; at: string }[],
-  q: '', shown: 12, log: { range: 'today', office: 'all', filter: 'all', shown: 30 },
+const SITE_KEY = (uid: string) => `att-scan-site:${uid}`;
+const SAME_CARD_MS = 4000;
+
+// ---------- sound and vibration ----------
+let audio: AudioContext | null = null;
+function unlockAudio() {
+  try {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!audio && AC) audio = new AC();
+    void audio?.resume();
+  } catch { /* no audio */ }
+}
+function feedback(tone: Tone) {
+  const pattern: Record<Tone, [number, number][]> = { ok: [[880, 0.12]], info: [[740, 0.1], [988, 0.12]], warn: [[600, 0.09], [600, 0.09]], bad: [[220, 0.32]] };
+  try {
+    if (audio) {
+      let at = audio.currentTime;
+      for (const [hz, len] of pattern[tone]) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = hz; o.type = tone === 'bad' ? 'square' : 'sine';
+        g.gain.setValueAtTime(0.18, at); g.gain.exponentialRampToValueAtTime(0.001, at + len);
+        o.connect(g).connect(audio.destination); o.start(at); o.stop(at + len);
+        at += len + 0.06;
+      }
+    }
+    navigator.vibrate?.(tone === 'bad' ? [120, 60, 120] : tone === 'warn' ? [60, 50, 60] : 80);
+  } catch { /* ignore */ }
+}
+
+// ---------- photos kept on the phone ----------
+function usePhotoSrc(path: string | null | undefined) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true, obj: string | null = null;
+    setSrc(null);
+    if (!path) return;
+    (async () => {
+      const hit = await photoGet(path).catch(() => undefined);
+      if (hit && live) { obj = URL.createObjectURL(hit.blob); setSrc(obj); return; }
+      if (navigator.onLine) { const u = await photoUrl(path).catch(() => null); if (live) setSrc(u); }
+    })();
+    return () => { live = false; if (obj) URL.revokeObjectURL(obj); };
+  }, [path]);
+  return src;
+}
+function Photo({ who, size }: { who: Who; size: number }) {
+  const src = usePhotoSrc(who.photoPath);
+  return <WorkerPhoto w={{ id: who.id, name: who.name, photoPath: null }} size={size} src={src} />;
+}
+
+const fromRoster = (w: RosterWorker): Who => ({ id: w.id, code: w.code, name: w.name, trade: w.trade, siteId: w.siteId, photoPath: w.photoPath });
+const fromResult = (r: ScanResult): Who | null => r.worker && ({ id: Number(r.worker.id), code: r.worker.code, name: r.worker.name, trade: r.worker.trade ?? '', siteId: r.worker.site_id, photoPath: r.worker.photo_path });
+
+/** What the server's answer means for the guard. */
+function describe(r: ScanResult, siteId: string): Omit<Shown, 'key'> {
+  const who = fromResult(r);
+  const time = fmtT(minAt(r.at));
+  const chips: string[] = [];
+  if (r.other_site && who) chips.push(t('works_at', { site: db.siteMap[who.siteId]?.name ?? t('another_site') }));
+  if (r.offline) chips.push(t('sent_late'));
+  switch (r.action) {
+    case 'in': return { tone: 'ok', title: t('scan_in'), who, time, chips };
+    case 'back_in': return { tone: 'ok', title: t('scan_back_in'), who, time, chips };
+    case 'out': {
+      const worked = r.check_in && r.check_out ? (new Date(r.check_out).getTime() - new Date(r.check_in).getTime()) / 60000 : null;
+      return { tone: 'info', title: t('scan_out'), detail: worked != null ? t('on_site_for', { time: fmtHM(worked) }) : undefined, who, time, chips };
+    }
+    case 'duplicate': {
+      const last = r.check_out ? t('already_out_at', { time: fmtT(minAt(r.check_out)) }) : r.check_in ? t('already_in_at', { time: fmtT(minAt(r.check_in)) }) : '';
+      return { tone: 'warn', title: t('scan_duplicate'), detail: last, who, time, chips };
+    }
+    case 'replaced': return { tone: 'bad', title: t('scan_replaced'), detail: t('scan_replaced_hint'), who, time, chips };
+    case 'left': return { tone: 'bad', title: t('scan_left'), detail: t('scan_left_hint'), who, time, chips };
+    default: return { tone: 'bad', title: t('scan_unknown'), detail: siteId ? t('scan_unknown_hint') : '', who: null, time, chips };
+  }
+}
+const lineAction = (a: string): [string, Tone] => {
+  const m: Record<string, [TKey, Tone]> = {
+    in: ['act_in', 'ok'], back_in: ['act_back_in', 'ok'], out: ['act_out', 'info'], duplicate: ['act_duplicate', 'warn'],
+    unknown: ['act_unknown', 'bad'], replaced: ['act_replaced', 'bad'], left: ['act_left', 'bad'],
+  };
+  const [k, tone] = m[a] ?? ['act_unknown', 'bad'];
+  return [t(k), tone];
 };
 
-const scanOffices = (u: Profile) => { const sc = scope(u); return visibleOffices(u).filter((o) => sc.some((e) => e.officeId === o.id)); };
-const locLabel = () => (SC.loc.src === 'gps' && SC.loc.gps.state === 'ok' ? 'Using real GPS' : 'Simulated: ' + SIMS[SC.loc.sim][0].toLowerCase());
-const visibleScans = (u: Profile) => db.SCANS.filter((s) => (s.emp == null ? u.role === 'owner' || u.role === 'hr' || s.by === u.id : inScope(u, s.emp)));
-
-async function handleScan(u: Profile, raw: string, photo: string | null, method: 'qr' | 'manual'): Promise<Result | null> {
-  if (!canScan(u) || !SC.office) return null;
-  const T = today(), off = db.OFFMAP[SC.office], loc = resolveLoc(SC.loc, off), now = curMin();
-  const log = (o: Partial<ScanT>) => {
-    const s: ScanT = {
-      id: newId(), emp: null, date: T, t: now, kind: 'in', by: u.id, byName: u.name + ' · ' + off.name, office: SC.office, photo,
-      sim: !photo, method, result: 'ok', flag: false, dist: loc.dist, ts: Date.now(), ...o,
-    };
-    void addScan(s).catch(() => undefined);
-    return s;
-  };
-  let emp: Employee | null = null;
-  let res: Omit<Result, 'at' | 'photo' | 'emp'> & { emp?: Employee | null } | null = null;
-
-  if (method === 'manual') {
-    const n = parseInt(raw.replace(/\D/g, ''), 10);
-    emp = Number.isNaN(n) ? null : db.EMPS.find((e) => e.code === 'NEC-' + String(n).padStart(4, '0')) ?? null;
-    if (!emp || !inScope(u, emp.id)) { emp = null; res = { tone: 'bad', title: 'Number not found', msg: 'Check the badge number and try again.' }; }
-  } else {
-    const p = parseBadge(raw);
-    if (p.ok) {
-      emp = p.emp;
-      if (!inScope(u, emp.id)) { res = { tone: 'bad', title: 'Not on your list', msg: `${emp.name} does not work at a site you scan for. Nothing was recorded.` }; }
-    } else if (p.reason === 'revoked') {
-      if (p.emp && inScope(u, p.emp.id)) log({ emp: p.emp.id, result: 'revoked', flag: true });
-      res = { tone: 'bad', title: 'Badge was replaced', msg: 'This badge is no longer valid. Ask the worker for the new badge. The attempt was logged with a photo.', emp: p.emp };
-    } else {
-      log({ emp: null, result: 'invalid', flag: true });
-      res = { tone: 'bad', title: 'Badge not recognised', msg: 'This code was not issued by the company. The attempt was logged with a photo.' };
-    }
-  }
-
-  let entry: ScanT | undefined;
-  if (!res && emp) {
-    const key = emp.id + '|' + T, rec = db.REC.get(key), r0 = calcDay(emp, T);
-    const working = rec?.type === 'work', open = working && rec!.out == null, done = working && rec!.out != null;
-    const last = db.SCANS.filter((s) => s.emp === emp!.id && s.date === T && s.result === 'ok').pop();
-    const reopen = SC.mode === 'auto' && done;
-    const kind: 'in' | 'out' = SC.mode === 'in' ? 'in' : SC.mode === 'out' ? 'out' : open ? 'out' : 'in';
-    if (rec?.type === 'leave' && !r0.dt.h) res = { tone: 'warn', title: 'On approved leave', msg: `${emp.name} is on leave today. Nothing was recorded. Ask the office manager if this is wrong.` };
-    else if (last?.ts && Date.now() - last.ts < 4000) res = { tone: 'warn', title: 'Already scanned', msg: 'This badge was scanned a moment ago. Nothing was changed.' };
-    else if (kind === 'in' && working && !reopen) res = { tone: 'warn', title: 'Already checked in', msg: `${emp.name} checked in at ${fmtT(rec!.in)}. Nothing was changed.` };
-    else if (kind === 'out' && !working) res = { tone: 'bad', title: 'No check-in today', msg: `${emp.name} has not checked in today. Scan Check in first.` };
-    else if (kind === 'out' && done) res = { tone: 'warn', title: 'Already checked out', msg: `${emp.name} checked out at ${fmtT(rec!.out)}. Nothing was changed.` };
-    if (!res) {
-      const L: Loc = { dist: loc.dist, src: 'scan', lat: loc.lat, lng: loc.lng, by: u.id };
-      let next: AttRecord;
-      if (kind === 'in' && reopen) next = { ...rec!, out: null, lo: null, src: 'scan' };
-      else if (kind === 'in') next = { e: emp.id, d: T, type: 'work', src: 'scan', in: now, out: null, bs: null, be: null, li: L, lo: null };
-      else next = { ...rec!, out: Math.max(now, (rec!.in ?? now) + 1), lo: L, src: 'scan' };
-      try { await saveRecord(next); }
-      catch (e) { return { tone: 'bad', title: 'Not saved', msg: (e as Error).message, at: fmtT(now), emp, photo }; }
-      const r = calcDay(emp, T), outside = (loc.dist ?? 0) > off.radius;
-      entry = log({ emp: emp.id, kind, late: kind === 'in' ? r.late : null, outside });
-      if (kind === 'out') await syncOt(emp.id).catch(() => undefined);
-      const r2 = calcDay(emp, T);
-      const parts: string[] = [];
-      if (kind === 'in') parts.push(r2.off ? 'Work today counts as overtime.' : r2.late ? `Late by ${fmtHM(now - db.S.lateAfter)}.` : 'On time.');
-      else parts.push(`Worked ${fmtHM(r2.netMin)}${r2.otMin ? ', overtime ' + fmtH(r2.otMin) + ' h' : ''}.` + (r2.otPend ? ' Extra overtime sent for approval.' : ''));
-      if (outside) parts.push(`The scanner is ${fmtDist(loc.dist ?? 0)} from ${off.name}, outside the ${off.radius} m radius. Recorded and flagged.`);
-      if (method === 'manual') parts.push('Entered by number, no badge scanned.');
-      res = { tone: (r2.late && kind === 'in') || outside ? 'warn' : 'ok', title: kind === 'in' ? 'Checked in' : 'Checked out', time: fmtT(now), msg: parts.join(' ') };
-    }
-  }
-  const out: Result = { ...res!, emp: res?.emp ?? emp, entry, at: fmtT(now), photo };
-  SC.last = out;
-  SC.recent = [{ tone: out.tone, title: out.title, emp: out.emp ? out.emp.name : 'Unknown badge', at: out.at }, ...SC.recent].slice(0, 8);
-  try { navigator.vibrate?.(out.tone === 'ok' ? 60 : [80, 60, 80]); } catch { /* not supported */ }
-  return out;
-}
-
-export default function ScanPage() {
-  useDb();
-  const refresh = useRefresh();
+export default function Scan() {
+  useDb(); useLang();
   const { me } = useAuth();
-  if (!me || !canScan(me)) return <Denied />;
-  const offs = scanOffices(me);
-  if (!offs.some((o) => o.id === SC.office)) SC.office = offs[0]?.id ?? null;
-  const full = ['owner', 'hr', 'manager'].includes(me.role);
-  if (!full) SC.tab = 'scan';
-  if (!offs.length || !SC.office) return <><PageHead title="Scan badges" /><Empty card title="No workers assigned">Ask the Owner or HR Admin to give you an office.</Empty></>;
-  const o = db.OFFMAP[SC.office];
+  const { openModal, closeModal } = useUI();
+  const uid = me!.id;
+  const sites = sitesListFor(me, 'scan').filter((s) => s.active);
+  const [siteId, setSiteIdState] = useState(() => {
+    const s = localStorage.getItem(SITE_KEY(uid));
+    return s && sites.some((x) => x.id === s) ? s : sites[0]?.id ?? '';
+  });
+  const setSiteId = (s: string) => { setSiteIdState(s); localStorage.setItem(SITE_KEY(uid), s); };
+  const online = useOnline();
+  const pend = usePending(uid);
+  const [roster, setRoster] = useState<Roster | null>(null);
+  const [rosterErr, setRosterErr] = useState(false);
+  const [shown, setShown] = useState<Shown | null>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+  const [cam, setCam] = useState<'off' | 'starting' | 'on' | 'denied' | 'nocam' | 'insecure' | 'error'>('off');
+  const [flash, setFlash] = useState<Tone | null>(null);
+  const [typed, setTyped] = useState('');
+  const [syncing, setSyncing] = useState(false);
+
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const loopRef = useRef<number | null>(null);
+  const lastRef = useRef<{ text: string; at: number }>({ text: '', at: 0 });
+  const shownKey = useRef('');
+  const wantCam = useRef(false);
+  const rosterRef = useRef<Roster | null>(null);
+  rosterRef.current = roster;
+  const site = db.siteMap[siteId];
+
+  // ---------- the worker list kept on the phone ----------
+  const loadRoster = useCallback(async (force = false) => {
+    if (!siteId) return;
+    const cached = await rosterGet(uid, siteId).catch(() => undefined);
+    if (cached) setRoster(cached);
+    const old = !cached || Date.now() - cached.fetchedAt > 15 * 60 * 1000;
+    if ((force || old) && navigator.onLine) {
+      try { const r = await refreshRoster(uid, siteId); if (r) setRoster(r); setRosterErr(false); }
+      catch { setRosterErr(!cached); }
+    } else if (!cached) setRosterErr(true);
+  }, [uid, siteId]);
+  useEffect(() => { setRoster(null); void loadRoster(); }, [loadRoster]);
+  useEffect(() => { if (online) void loadRoster(); }, [online, loadRoster]);
+
+  // ---------- this phone's scans today ----------
+  const loadLines = useCallback(async () => {
+    const [done, waiting, failed] = await Promise.all([doneToday(uid), waitingScans(uid), failedScans(uid)]);
+    const byToken = new Map<string, RosterWorker>(), byCode = new Map<string, RosterWorker>();
+    for (const w of rosterRef.current?.workers ?? []) { if (w.token) byToken.set(qrText(w.token), w); byCode.set(w.code.toUpperCase(), w); }
+    const localWho = (code: string): Who | null => { const w = byToken.get(code) ?? byCode.get(code.toUpperCase()); return w ? fromRoster(w) : null; };
+    const out: Line[] = [
+      ...failed.map((q): Line => ({ id: q.id, who: localWho(q.code), code: q.code, action: t('not_saved'), tone: 'bad', at: q.deviceAt, waiting: false, failed: q.failed })),
+      ...waiting.map((q): Line => ({ id: q.id, who: localWho(q.code), code: q.code, action: t('waiting_to_send'), tone: 'warn', at: q.deviceAt, waiting: true })),
+      ...done.map((r): Line => { const [a, tone] = lineAction(r.action); return { id: r.id, who: fromResult(r), code: '', action: a, tone, at: r.at, waiting: false }; }),
+    ];
+    out.sort((a, b) => b.at.localeCompare(a.at));
+    setLines(out);
+  }, [uid]);
+  useEffect(() => { void loadLines(); return onQueueChange(() => void loadLines()); }, [loadLines, roster]);
+
+  // ---------- recording a scan ----------
+  const findLocal = (code: string): Who | null => {
+    const r = rosterRef.current;
+    if (code.startsWith('ATS:')) {
+      const tok = code.slice(4);
+      const w = r?.workers.find((x) => x.token === tok);
+      return w ? fromRoster(w) : null;
+    }
+    const c = code.trim().toUpperCase();
+    const digits = /^\d+$/.test(c) ? `${db.settings.codePrefix}-${c.padStart(4, '0')}` : null;
+    const w = r?.workers.find((x) => x.code.toUpperCase() === c || (digits && x.code.toUpperCase() === digits));
+    if (w) return fromRoster(w);
+    const dw = db.workers.find((x) => x.code.toUpperCase() === c || (digits && x.code.toUpperCase() === digits));
+    return dw ? { id: dw.id, code: dw.code, name: dw.name, trade: dw.trade, siteId: dw.siteId, photoPath: dw.photoPath } : null;
+  };
+
+  const show = (s: Omit<Shown, 'key'>, key: string, sound = true) => {
+    shownKey.current = key;
+    setShown({ ...s, key });
+    if (sound) { feedback(s.tone); setFlash(s.tone); window.setTimeout(() => setFlash(null), 900); }
+  };
+
+  async function record(code: string, method: 'qr' | 'number') {
+    if (!siteId) return;
+    const q: QueuedScan = { id: newScanId(), userId: uid, siteId, code, method, deviceAt: new Date(nowMs()).toISOString(), createdAt: Date.now(), tries: 0 };
+    const local = findLocal(code);
+    show({ tone: 'info', title: t('saving'), who: local, time: fmtT(minAt(q.deviceAt)), chips: [], sending: true }, q.id, false);
+    const handle = (out: SendOutcome, late: boolean) => {
+      if (shownKey.current !== q.id) return;  // the guard has scanned someone else since
+      if (out.ok) show(describe(out.result, siteId), q.id, !late);
+      else if (out.reason === 'refused') {
+        void queueRemove(q.id);
+        show({ tone: 'bad', title: t('scan_refused'), detail: /not_allowed/.test(out.message ?? '') ? t('scan_not_allowed') : out.message, who: local, time: null, chips: [] }, q.id);
+      } else {
+        show({
+          tone: local ? 'ok' : 'warn', title: t('saved_on_phone'),
+          detail: out.reason === 'signed_out' ? t('saved_signed_out') : local ? t('saved_offline_hint') : t('saved_unknown_hint'),
+          who: local, time: fmtT(minAt(q.deviceAt)), chips: [],
+        }, q.id, !late);
+      }
+    };
+    // Show an answer within 6 seconds; a slow network keeps the scan on the phone and the answer comes later.
+    const sending = submitScan(q);
+    const first = await Promise.race([sending, new Promise<null>((r) => window.setTimeout(() => r(null), 6000))]);
+    if (first) handle(first, false);
+    else {
+      handle({ ok: false, reason: 'offline' }, false);
+      void sending.then((out) => { if (out.ok || out.reason === 'refused') handle(out, true); });
+    }
+    void loadLines();
+  }
+
+  const onText = (text: string) => {
+    const now = Date.now();
+    if (text === lastRef.current.text && now - lastRef.current.at < SAME_CARD_MS) return;  // same card still in front of the camera
+    lastRef.current = { text, at: now };
+    const token = tokenFromQr(text);
+    if (!token) { show({ tone: 'bad', title: t('not_our_card'), detail: t('not_our_card_hint'), who: null, time: null, chips: [] }, 'x' + now); return; }
+    void record(qrText(token), 'qr');
+  };
+  const onTextRef = useRef(onText);
+  onTextRef.current = onText;
+
+  // ---------- camera ----------
+  const stopCam = useCallback(() => {
+    if (loopRef.current) { window.clearTimeout(loopRef.current); loopRef.current = null; }
+    streamRef.current?.getTracks().forEach((tr) => tr.stop());
+    streamRef.current = null;
+    if (videoRef.current) videoRef.current.srcObject = null;
+  }, []);
+
+  const startCam = useCallback(async () => {
+    unlockAudio();
+    wantCam.current = true;
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) { setCam('insecure'); return; }
+    setCam('starting');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      stopCam();
+      streamRef.current = stream;
+      const v = videoRef.current!;
+      v.srcObject = stream;
+      v.setAttribute('playsinline', 'true');
+      await v.play();
+      setCam('on');
+      type BD = { detect: (s: CanvasImageSource) => Promise<{ rawValue: string }[]> };
+      const BDC = (window as unknown as { BarcodeDetector?: { new(o: { formats: string[] }): BD; getSupportedFormats?: () => Promise<string[]> } }).BarcodeDetector;
+      let detector: BD | null = null;
+      if (BDC) { try { const f = await BDC.getSupportedFormats?.(); if (!f || f.includes('qr_code')) detector = new BDC({ formats: ['qr_code'] }); } catch { detector = null; } }
+      const canvas = document.createElement('canvas');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const tick = async () => {
+        if (!streamRef.current) return;
+        try {
+          if (v.readyState >= 2 && !document.hidden) {
+            let text: string | null = null;
+            if (detector) {
+              const codes = await detector.detect(v);
+              text = codes[0]?.rawValue ?? null;
+            } else if (ctx && v.videoWidth) {
+              const scale = Math.min(1, 720 / Math.max(v.videoWidth, v.videoHeight));
+              canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);
+              ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+              const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              text = jsQR(img.data, img.width, img.height, { inversionAttempts: 'attemptBoth' })?.data ?? null;
+            }
+            if (text) onTextRef.current(text);
+          }
+        } catch { detector = null; /* fall back to jsQR next time */ }
+        loopRef.current = window.setTimeout(() => void tick(), 140);
+      };
+      void tick();
+    } catch (e) {
+      const n = (e as DOMException)?.name;
+      setCam(n === 'NotAllowedError' || n === 'SecurityError' ? 'denied' : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'nocam' : 'error');
+      wantCam.current = false;
+    }
+  }, [stopCam]);
+
+  // Start the camera straight away when permission was already given; stop it when leaving.
+  useEffect(() => {
+    let live = true;
+    const perms = (navigator as Navigator & { permissions?: Permissions }).permissions;
+    perms?.query({ name: 'camera' as PermissionName }).then((p) => { if (live && p.state === 'granted') void startCam(); }).catch(() => undefined);
+    return () => { live = false; wantCam.current = false; stopCam(); };
+  }, [startCam, stopCam]);
+
+  // Phone screen off / app in background: release the camera, take it back when visible again.
+  useEffect(() => {
+    const vis = () => {
+      if (document.hidden) { if (streamRef.current) { stopCam(); setCam('off'); wantCam.current = true; } }
+      else if (wantCam.current && !streamRef.current) void startCam();
+    };
+    document.addEventListener('visibilitychange', vis);
+    return () => document.removeEventListener('visibilitychange', vis);
+  }, [startCam, stopCam]);
+
+  // Keep the screen awake while scanning.
+  useEffect(() => {
+    if (cam !== 'on') return;
+    type WL = { release: () => Promise<void> };
+    let lock: WL | null = null;
+    const nav = navigator as Navigator & { wakeLock?: { request: (k: 'screen') => Promise<WL> } };
+    const get = () => { if (!document.hidden) nav.wakeLock?.request('screen').then((l) => { lock = l; }).catch(() => undefined); };
+    get();
+    document.addEventListener('visibilitychange', get);
+    return () => { document.removeEventListener('visibilitychange', get); void lock?.release().catch(() => undefined); };
+  }, [cam]);
+
+  // ---------- typing an employee number (lost or damaged card) ----------
+  function submitTyped(ev: FormEvent) {
+    ev.preventDefault();
+    unlockAudio();
+    const c = typed.trim().toUpperCase();
+    if (!c) return;
+    const who = findLocal(c);
+    const go = () => { closeModal(); setTyped(''); void record(c, 'number'); };
+    if (!who) { go(); return; }
+    openModal(
+      <>
+        <h2>{t('confirm_worker')}</h2>
+        <div className="res-who"><Photo who={who} size={96} /><div><div className="big">{who.name}</div><div className="muted">{who.code}{who.trade ? ` · ${who.trade}` : ''}</div></div></div>
+        <p className="small muted">{t('confirm_worker_hint')}</p>
+        <div className="row"><button className="btn" style={{ flex: 1 }} onClick={go}>{t('record_scan')}</button><button className="btn ghost" onClick={closeModal}>{t('cancel')}</button></div>
+      </>,
+    );
+  }
+
+  async function sendNow() {
+    setSyncing(true);
+    await syncQueue(uid).catch(() => 0);
+    setSyncing(false);
+    void loadLines();
+  }
+
+  if (!sites.length) return <><PageHead title={t('nav_scan')} /><Empty card title={t('no_scan_site_title')}>{t('no_scan_site_body')}</Empty></>;
+
+  const camMsg: Record<typeof cam, string> = {
+    off: t('cam_off'), starting: t('cam_starting'), on: t('cam_on'), denied: t('cam_denied'), nocam: t('cam_none'),
+    insecure: t('cam_insecure'), error: t('cam_error'),
+  };
+  const failedN = lines.filter((l) => l.failed).length;
+
   return (
     <>
-      <PageHead title={SC.tab === 'log' ? 'Scan log' : 'Scan badges'} sub={SC.tab === 'log' ? 'Every scan with its photo.' : offs.length > 1 ? '' : `${o.name} · ${o.city}`}>
-        {full && <Tabs label="Scanner view" value={SC.tab} onChange={(v) => { SC.tab = v; refresh(); }} options={[['scan', 'Scanner'], ['log', 'Scan log']]} />}
+      <PageHead title={t('nav_scan')} sub={site ? <><Icon name="site" className="ico-inline" /> {site.name}{site.city ? ` · ${site.city}` : ''}</> : null}>
+        {online ? <Pill tone="ok" icon="●">{t('online')}</Pill> : <Pill tone="warn" icon="!">{t('offline')}</Pill>}
+        {sites.length > 1 && (
+          <select value={siteId} onChange={(e) => setSiteId(e.target.value)} aria-label={t('gate_site')}>
+            {sites.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        )}
       </PageHead>
-      {SC.tab === 'log' ? <ScanLog me={me} /> : <Scanner me={me} key={SC.office} onOffice={(id) => { SC.office = id; refresh(); }} />}
-    </>
-  );
-}
 
-function Scanner({ me, onOffice }: { me: Profile; onOffice: (id: string) => void }) {
-  const refresh = useRefresh();
-  const { openModal, toast } = useUI();
-  const [cam, setCam] = useState({ on: false, msg: 'Camera is off.' });
-  const [manual, setManual] = useState('');
-  const video = useRef<HTMLVideoElement>(null);
-  const camState = useRef({ stream: null as MediaStream | null, timer: 0, cv: null as HTMLCanvasElement | null, last: '', lastAt: 0, busy: false });
-  const offs = scanOffices(me), o = db.OFFMAP[SC.office!], T = today();
-  const loc = resolveLoc(SC.loc, o), out = (loc.dist ?? 0) > o.radius;
-  const mine = db.SCANS.filter((s) => s.date === T && s.by === me.id && s.result === 'ok');
-
-  const run = async (raw: string, photo: string | null, method: 'qr' | 'manual') => {
-    const c = camState.current;
-    if (c.busy) return;
-    c.busy = true;
-    try { await handleScan(me, raw, photo, method); } finally { c.busy = false; refresh(); }
-  };
-  const runRef = useRef(run);
-  runRef.current = run;
-
-  const stop = () => {
-    const c = camState.current;
-    window.clearInterval(c.timer);
-    c.stream?.getTracks().forEach((t) => t.stop());
-    c.stream = null;
-  };
-  useEffect(() => stop, []);
-
-  const tick = () => {
-    const v = video.current, c = camState.current;
-    if (!v || !v.videoWidth || c.busy) return;
-    const cv = c.cv ?? (c.cv = document.createElement('canvas'));
-    const w = Math.min(480, v.videoWidth), h = Math.round((v.videoHeight * w) / v.videoWidth);
-    cv.width = w; cv.height = h;
-    const x = cv.getContext('2d', { willReadFrequently: true })!;
-    x.drawImage(v, 0, 0, w, h);
-    let code: ReturnType<typeof jsQR> = null;
-    try { code = jsQR(x.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: 'dontInvert' }); } catch { /* ignore frame */ }
-    if (code?.data) {
-      const now = Date.now();
-      if (code.data === c.last && now - c.lastAt < 3000) return;
-      c.last = code.data; c.lastAt = now;
-      const p = document.createElement('canvas');
-      p.width = 240; p.height = Math.round((240 * h) / w);
-      p.getContext('2d')!.drawImage(cv, 0, 0, p.width, p.height);
-      void runRef.current(code.data, p.toDataURL('image/jpeg', 0.6), 'qr');
-    }
-  };
-  const start = async () => {
-    const v = video.current;
-    if (!v) return;
-    if (!navigator.mediaDevices?.getUserMedia) { setCam({ on: false, msg: 'This page cannot use the camera here. Use the demo tools below. The camera needs https.' }); return; }
-    try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
-      camState.current.stream = s;
-      v.srcObject = s;
-      await v.play();
-      setCam({ on: true, msg: 'Point the camera at a badge.' });
-      window.clearInterval(camState.current.timer);
-      camState.current.timer = window.setInterval(tick, 220);
-    } catch (e) {
-      setCam({ on: false, msg: ((e as Error)?.name === 'NotAllowedError' ? 'Camera permission is blocked.' : 'No camera could be opened.') + ' Use the demo tools below, or allow the camera.' });
-    }
-  };
-
-  const clear = async () => {
-    const ids = scope(me).filter((e) => e.officeId === SC.office).map((e) => e.id);
-    try {
-      await clearToday(ids);
-      SC.last = null; SC.recent = [];
-      toast(`Cleared today's attendance for ${ids.length} workers at ${o.name}. You can scan them again.`);
-    } catch (e) { toast((e as Error).message, { bad: true }); }
-  };
-
-  const q = SC.q.trim().toLowerCase();
-  const roster = scope(me).filter((e) => e.officeId === SC.office && (!q || (e.name + ' ' + e.code + ' ' + e.title).toLowerCase().includes(q)));
-
-  return (
-    <div className="stack" style={{ maxWidth: 640, margin: '0 auto' }}>
-      {offs.length > 1 && (
-        <Field label="Scanning at">
-          <select value={SC.office!} onChange={(e) => { stop(); onOffice(e.target.value); }}>{offs.map((x) => <option key={x.id} value={x.id}>{x.name} · {x.city}</option>)}</select>
-        </Field>
-      )}
-      {out && <div className="note warn">This device is {fmtDist(loc.dist ?? 0)} from {o.name}. Scans will be flagged.</div>}
-      <div className={`camwrap ${cam.on ? 'on' : ''}`}>
-        <video ref={video} playsInline muted />
-        <div className="reticle" aria-hidden="true" />
-        <div className="camsg">{cam.msg}</div>
-      </div>
-      <div className="row between">
-        {cam.on
-          ? <button className="btn ghost" style={{ flex: 1 }} onClick={() => { stop(); setCam({ on: false, msg: 'Camera is off.' }); }}>Stop camera</button>
-          : <button className="btn" style={{ flex: 1, minHeight: 56, fontSize: '1.05rem' }} onClick={start}>Start camera</button>}
-        <span className="chip" style={{ margin: 0 }}>{mine.filter((s) => s.kind === 'in').length} in · {mine.filter((s) => s.kind === 'out').length} out</span>
-      </div>
-      <ResultCard r={SC.last} />
-      <details className="card more">
-        <summary>More options</summary>
-        <div className="stack" style={{ marginTop: 12 }}>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 6, fontSize: '.88rem' }}>What does a scan do?</div>
-            <Tabs label="Scan mode" value={SC.mode} onChange={(v) => { SC.mode = v; refresh(); }} options={[['auto', 'Auto'], ['in', 'Check in'], ['out', 'Check out']]} />
-            <div className="small muted" style={{ marginTop: 6 }}>Auto: first scan checks in, the next one checks out.</div>
+      <div className="scan-grid">
+        <div className="stack" style={{ gap: 12 }}>
+          <div className={`camwrap ${cam === 'on' ? 'on' : ''} ${flash ? 'flash-' + flash : ''}`}>
+            <video ref={videoRef} muted playsInline aria-label={t('camera')} />
+            <div className="reticle" aria-hidden="true" />
+            {cam !== 'on' && (
+              <div className="cam-start">
+                <button className="btn bigbtn" onClick={() => void startCam()} disabled={cam === 'starting' || cam === 'insecure'}><Icon name="camera" />{cam === 'starting' ? t('cam_starting') : t('start_camera')}</button>
+              </div>
+            )}
+            <div className="camsg" role="status">{camMsg[cam]}</div>
           </div>
-          <div className="fl" style={{ alignItems: 'flex-end' }}>
-            <Field label="Badge damaged? Type the number"><input type="text" inputMode="numeric" placeholder="Example: 0042" autoComplete="off" value={manual} onChange={(e) => setManual(e.target.value)} /></Field>
-            <button className="btn alt" style={{ flex: '0 0 auto' }} onClick={() => { if (!manual.trim()) { toast('Type the badge number first.', { bad: true }); return; } void run(manual, null, 'manual'); setManual(''); }}>Record</button>
+          <div className="row" style={{ flexWrap: 'nowrap' }}>
+            <form className="typed" onSubmit={submitTyped}>
+              <span className="ifield"><Icon name="keyboard" /><input type="text" inputMode="text" autoCapitalize="characters" autoComplete="off" dir="ltr" placeholder={t('type_number_ph')} value={typed} onChange={(e) => setTyped(e.target.value)} aria-label={t('type_number')} /></span>
+              <button className="btn ghost" type="submit" disabled={!typed.trim()}>{t('record')}</button>
+            </form>
+            {cam === 'on' && <button className="btn ghost" onClick={() => { wantCam.current = false; stopCam(); setCam('off'); }} aria-label={t('stop_camera')}><Icon name="cross" /></button>}
           </div>
-          <div className="row">
-            <span className={`chip ${out ? 'bad' : ''}`} style={{ margin: 0 }}>{locLabel()} · {fmtDist(loc.dist ?? 0)}</span>
-            <button className="btn ghost sm" onClick={() => openModal(<ScanLocDialog onSaved={refresh} />)}>Change location</button>
+        </div>
+
+        <div className="stack" style={{ gap: 12 }}>
+          {shown ? (
+            <div className={`res big-res ${shown.tone}`} aria-live="assertive" key={shown.key}>
+              {shown.who ? <Photo who={shown.who} size={88} /> : <span className="res-ic" aria-hidden="true"><Icon name={shown.tone === 'bad' ? 'warn' : 'card'} /></span>}
+              <div className="grow" style={{ minWidth: 0 }}>
+                <div className="res-title">{shown.title}{shown.time && <span className="num"> · {shown.time}</span>}</div>
+                {shown.who && <div className="res-name">{shown.who.name}</div>}
+                {shown.who && <div className="muted small">{shown.who.code}{shown.who.trade ? ` · ${shown.who.trade}` : ''}</div>}
+                {shown.detail && <div className="small" style={{ marginTop: 6 }}>{shown.detail}</div>}
+                {shown.chips.length > 0 && <div style={{ marginTop: 6 }}>{shown.chips.map((c) => <span key={c} className="chip warn">{c}</span>)}</div>}
+              </div>
+            </div>
+          ) : (
+            <div className="res info"><span className="res-ic" aria-hidden="true"><Icon name="scan" /></span><div><div className="res-title">{t('ready_to_scan')}</div><div className="small muted">{t('ready_to_scan_hint')}</div></div></div>
+          )}
+
+          <div className={`syncline ${pend.waiting + pend.failed ? 'warn' : 'ok'}`}>
+            <Icon name={pend.waiting ? 'refresh' : 'ok'} />
+            <span className="grow">{pend.waiting ? t('n_waiting', { n: pend.waiting }) : t('all_sent')}{failedN > 0 ? ` · ${t('n_not_saved', { n: failedN })}` : ''}</span>
+            {pend.waiting > 0 && <button className="btn sm ghost" onClick={() => void sendNow()} disabled={syncing || !online}>{syncing ? t('sending') : t('send_now')}</button>}
           </div>
-          <div>
-            <h3 style={{ marginBottom: 8 }}>Recent scans</h3>
-            {SC.recent.length ? (
-              <div className="list">
-                {SC.recent.map((x, i) => (
-                  <div key={i} className="item" style={{ cursor: 'default', padding: '8px 12px' }}>
-                    <Pill tone={x.tone} icon={x.tone === 'ok' ? '✓' : x.tone === 'warn' ? '!' : '✕'}>{x.title}</Pill>
-                    <div className="grow small">{x.emp}</div><span className="small muted num">{x.at}</span>
+          <div className="small muted">
+            {roster ? t('roster_info', { n: roster.workers.filter((w) => w.status === 'active').length, time: fmtT(minAt(roster.fetchedAt)) }) : rosterErr ? t('roster_missing') : t('loading')}
+            {online && <> · <button className="linkbtn" onClick={() => void loadRoster(true)}>{t('update')}</button></>}
+          </div>
+
+          <div className="card" style={{ padding: 14 }}>
+            <div className="card-h" style={{ marginBottom: 8 }}><h3>{t('scans_today_phone')}</h3><span className="small muted num">{lines.length}</span></div>
+            {lines.length === 0 ? <p className="small muted">{t('no_scans_yet')}</p> : (
+              <div className="slist">
+                {lines.slice(0, 60).map((l) => (
+                  <div key={l.id} className="sl-r">
+                    {l.who ? <Photo who={l.who} size={34} /> : <span className="wphoto ph-i" style={{ width: 34, height: 34 }} aria-hidden="true">?</span>}
+                    <span className="grow" style={{ minWidth: 0 }}><b>{l.who?.name ?? (l.code.startsWith('ATS:') ? t('unknown_card') : l.code || t('unknown_card'))}</b><small className="muted">{l.who?.code}{l.failed ? ` · ${l.failed}` : ''}</small></span>
+                    <span className={`badge ${l.tone}`}>{l.action}</span>
+                    <span className="num small muted">{fmtT(minAt(l.at))}</span>
+                    {l.failed && <button className="iconbtn" aria-label={t('remove')} onClick={() => void queueRemove(l.id)}><Icon name="trash" /></button>}
                   </div>
                 ))}
               </div>
-            ) : <div className="small muted">No scans yet on this device.</div>}
+            )}
           </div>
         </div>
-      </details>
-      <details className="card more">
-        <summary>Demo tools (no camera needed)</summary>
-        <div className="stack" style={{ marginTop: 12 }}>
-          <div className="small muted">Tap Scan badge to act as the scanner for a worker.</div>
-          <Field label="Find a worker"><input type="search" placeholder="Name, number or job title" value={SC.q} onChange={(e) => { SC.q = e.target.value; SC.shown = 12; refresh(); }} /></Field>
-          <div className="row">
-            <button className="btn ghost sm" onClick={() => run('NECB:NEC-0042:1:zzzzzz', null, 'qr')}>Scan a fake badge</button>
-            <button className="btn ghost sm" onClick={() => { const e = roster[0] ?? scope(me).find((x) => x.officeId === SC.office); if (e) void run(badgeToken(e, 0), null, 'qr'); }}>Scan a replaced badge</button>
-            <button className="btn ghost sm" onClick={clear}>Clear today's attendance</button>
-          </div>
-          {roster.length ? (
-            <>
-              <div className="list">
-                {roster.slice(0, SC.shown).map((e) => {
-                  const r = calcDay(e, T);
-                  return (
-                    <div key={e.id} className="item" style={{ cursor: 'default' }}>
-                      <Av e={e} />
-                      <div className="grow"><b>{e.name}</b> <span className="muted small">{e.code}</span><div className="small muted">{e.title} · <StatusBadge st={r.status} />{r.inMin != null && <> <span className="num">In {fmtT(r.inMin)}</span></>}</div></div>
-                      <button className="btn alt sm" onClick={() => run(badgeToken(e), null, 'qr')}>Scan badge</button>
-                    </div>
-                  );
-                })}
-              </div>
-              {roster.length > SC.shown && <div style={{ marginTop: 10 }}><button className="btn alt sm" onClick={() => { SC.shown += 15; refresh(); }}>Show more ({roster.length - SC.shown} left)</button></div>}
-            </>
-          ) : <Empty title="No workers match">Try a different name or number.</Empty>}
-        </div>
-      </details>
-    </div>
-  );
-}
-
-function ResultCard({ r }: { r: Result | null }) {
-  if (!r) return <Empty title="Ready to scan">Point the camera at a worker's badge. The worker only has to wear it.</Empty>;
-  const emp = r.emp;
-  return (
-    <div className={`res ${r.tone}`} role="status">
-      {r.entry ? <Photo s={r.entry} size={84} /> : r.photo ? <img className="phimg" src={r.photo} alt="Photo captured at the scan" style={{ width: 84, height: 84 }} /> : <Placeholder emp={emp} size={84} label={!!emp} />}
-      <div className="grow" style={{ minWidth: 0 }}>
-        <div className="big">{r.tone === 'ok' ? '✓ ' : r.tone === 'warn' ? '! ' : '✕ '}{r.title}{r.time ? ' · ' + r.time : ''}</div>
-        {emp && (r.tone !== 'bad' || r.title === 'No check-in today') && <div><b>{emp.name}</b> <span className="muted small">{emp.code} · {emp.title}</span></div>}
-        <div className="small">{r.msg}</div>
-        {r.entry && <div className="small muted" style={{ marginTop: 4 }}>{r.entry.photo ? 'Photo captured automatically from the camera.' : 'Photo is simulated in this demo. With the camera on, the frame is saved automatically.'}</div>}
       </div>
-    </div>
-  );
-}
-
-function ScanLocDialog({ onSaved }: { onSaved: () => void }) {
-  const { closeModal, toast } = useUI();
-  const [c, setC] = useState<LocChoice>({ ...SC.loc });
-  const o = db.OFFMAP[SC.office!];
-  return (
-    <>
-      <h2>Scanner location</h2>
-      <div className="small muted">Every scan is stamped with where this device is. A scan outside the {o.radius} m office radius is accepted but flagged.</div>
-      <LocationPicker office={o} value={c} onChange={setC} />
-      <div className="row">
-        <button className="btn" style={{ flex: 1 }} onClick={() => {
-          SC.loc = { ...c, src: c.src === 'gps' && c.gps.state === 'ok' ? 'gps' : 'sim' };
-          closeModal(); onSaved();
-          toast('Scanner location saved: ' + locLabel().toLowerCase() + '.');
-        }}>Save</button>
-        <button className="btn ghost" onClick={closeModal}>Cancel</button>
-      </div>
-    </>
-  );
-}
-
-function ScanLog({ me }: { me: Profile }) {
-  const refresh = useRefresh();
-  const { openModal, toast } = useUI();
-  const L = SC.log, T = today(), offs = scanOffices(me);
-  const from = L.range === 'today' ? T : L.range === 'yesterday' ? addDays(T, -1) : addDays(T, -6), to = L.range === 'yesterday' ? addDays(T, -1) : T;
-  const vis = visibleScans(me);
-  let rows = vis.filter((s) => s.date >= from && s.date <= to && (L.office === 'all' || s.office === L.office));
-  if (L.filter === 'review') rows = rows.filter((s) => s.flag);
-  else if (L.filter === 'problems') rows = rows.filter((s) => s.result !== 'ok');
-  rows.sort((a, b) => b.date.localeCompare(a.date) || b.t - a.t || (b.id > a.id ? 1 : -1));
-  const cLoc = me.role === 'owner' || me.role === 'hr' || !!me.perms.loc;
-  const flagged = vis.filter((s) => s.flag && s.date >= addDays(T, -6)).length;
-  const flag = (s: ScanT, on: boolean) => setPhotoFlag(s, on).then(
-    () => toast(on ? 'Photo flagged for review. A manager will see it on the dashboard.' : 'Flag cleared. The photo matches the worker.'),
-    (e) => toast(e.message, { bad: true }),
-  );
-  const sel = (label: string, value: string, set: (v: string) => void, opts: [string, string][]) => (
-    <Field label={label}><select value={value} onChange={(e) => { set(e.target.value); L.shown = 30; refresh(); }}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-  );
-  return (
-    <>
-      <div className="card stack" style={{ marginBottom: 12 }}>
-        <div className="fl">
-          {sel('When', L.range, (v) => (L.range = v), [['today', 'Today'], ['yesterday', 'Yesterday'], ['week', 'Last 7 days']])}
-          {sel('Office', L.office, (v) => (L.office = v), [['all', 'All my offices'], ...offs.map((o): [string, string] => [o.id, o.name])])}
-          {sel('Show', L.filter, (v) => (L.filter = v), [['all', 'All scans'], ['review', 'Photo to review'], ['problems', 'Problems only']])}
-        </div>
-        {flagged > 0 && <div className="note warn">{flagged} scan{flagged > 1 ? 's' : ''} in the last 7 days {flagged > 1 ? 'are' : 'is'} flagged for photo review.</div>}
-      </div>
-      {!rows.length ? <Empty card title="No scans to show">Scans appear here as soon as a badge is scanned.</Empty> : (
-        <>
-          <div className="list">
-            {rows.slice(0, L.shown).map((s) => {
-              const e = s.emp != null ? db.EMPMAP[s.emp] : null, o = s.office ? db.OFFMAP[s.office] : null, bad = s.result !== 'ok';
-              const outside = s.dist != null && s.dist > (o?.radius ?? 150);
-              const open = () => openModal(<PhotoModal scans={[s]} title={e ? e.name : 'Unrecognised badge'} />);
-              return (
-                <div key={s.id} className="item" style={{ cursor: 'default', alignItems: 'flex-start' }}>
-                  <button className="plain" aria-label="Open photo" onClick={open}><Photo s={s} size={56} /></button>
-                  <div className="grow">
-                    <div><b>{e ? e.name : 'Unrecognised badge'}</b> <span className="muted small">{e?.code ?? ''}</span></div>
-                    <div className="small muted">{fmtShort(s.date)} · {fmtT(s.t)} · {s.kind === 'in' ? 'Check in' : 'Check out'} · {s.byName}</div>
-                    <div>
-                      {bad && <span className="chip bad">{s.result === 'revoked' ? 'Replaced badge' : 'Not recognised'}</span>}
-                      {s.method === 'manual' && <span className="chip warn">Entered by number</span>}
-                      {s.late && <span className="chip warn">Late</span>}
-                      {cLoc && outside && <span className="chip bad">Scanner outside office</span>}
-                      {s.flag && !bad && <span className="chip bad">Photo to review</span>}
-                      {s.sim && <span className="chip">Simulated photo</span>}
-                    </div>
-                  </div>
-                  <div className="stack" style={{ gap: 6 }}>
-                    <button className="btn ghost sm" onClick={open}>Photo</button>
-                    {s.flag
-                      ? canApprove(me) && <button className="btn alt sm" onClick={() => flag(s, false)}>Clear flag</button>
-                      : e && <button className="btn ghost sm" onClick={() => flag(s, true)}>Flag photo</button>}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          {rows.length > L.shown && <div style={{ marginTop: 10 }}><button className="btn alt sm" onClick={() => { L.shown += 30; refresh(); }}>Show more ({rows.length - L.shown} left)</button></div>}
-          <div className="small muted" style={{ marginTop: 8 }}>{rows.length} scan{rows.length > 1 ? 's' : ''} shown.</div>
-        </>
-      )}
     </>
   );
 }

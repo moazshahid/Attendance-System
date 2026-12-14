@@ -1,115 +1,119 @@
-# Attendance-System
+# Site Attendance
 
-Multi-office staff attendance app: check in and out with GPS or badge scans, approve corrections and overtime, monthly timesheets, reports with CSV/Excel export, and role-based access.
+QR-card attendance for construction sites. Every worker gets a printed card with a QR code. The site guard scans the card with a phone at the gate when the worker arrives and again when they leave. HR and the Owner see who is on site, fix days, and export the month to Excel. The whole app works in English and Arabic.
 
-## Stack
+## What each person can do
 
-| Part | Used here | Cost now |
-|---|---|---|
-| Frontend | Vite + React 19 + TypeScript | free |
-| Styling | Tailwind CSS 4 (theme tokens + utilities) with the app's own component CSS | free |
-| Routing | React Router 7, every page guarded by role | free |
-| Database, auth, access rules | Supabase: Postgres + Auth + Row Level Security | free tier |
-| Server functions | Supabase Edge Function `admin-users` (create people, set passwords, remove people) | free tier |
-| Hosting | Vercel, with a preview link for every branch | free (Hobby) |
-| Exports | CSV built in; Excel through SheetJS, loaded only when someone exports | free |
-| Email | Supabase's built-in email for now (password reset). Resend later for production | free |
+| Who | What they get |
+|---|---|
+| Owner | Everything, on every site. Cannot be removed or limited. |
+| HR | Everything the Owner has: workers, cards, reports, people & access, settings. |
+| Everyone else | Only what the Owner or HR switch on, only on the sites they pick: **Scan cards**, **See attendance**, **Fix days**, **Add and edit workers**, **Export**. Ready-made levels: Manager, Supervisor, Guard, Viewer, or Custom. |
 
-Still to do: a month-end report Edge Function, Resend for email, and moving scan photos from the database into Supabase Storage.
+The database enforces these limits (Row Level Security). Hiding a page is only for convenience.
+
+## How it works
+
+- **Cards.** Each worker has a secret card token. The QR holds `ATS:` plus that token, never the name or number. **Replace card** makes a new token and the old card stops working at once (lost or stolen cards).
+- **Scanning.** First scan of the day = check in, next scan = check out. Scanning the same card again within the "ignore repeat scans" window (Settings, default 2 minutes) is ignored. A worker still checked in from the night before is checked out, so night shifts work.
+- **No internet on site.** The scanner keeps a copy of the site's workers on the phone. Scans made offline are saved on the phone with the time they happened and are sent automatically, oldest first, when the phone is online again. Each scan has its own id, so the server never counts one twice. The app itself is cached on the phone after the first visit.
+- **Time.** "Today" is the company's day in the company time zone (Settings, default Asia/Dubai), not the phone's.
+- **Fixing a day.** HR, the Owner and people with **Fix days** can set check-in/out times, mark leave or absent, or clear a day. A reason is required, and every change is kept in the worker's change history.
+- **Exports.** One worker's month, or the whole company's month as an Excel workbook with three sheets: summary, month grid (one column per day with a legend) and daily details. CSV and print are also available.
 
 ## Folder map
 
 ```
-index.html                 Vite entry
 src/
-  main.tsx, App.tsx        start-up and routes (signed-out routes, role-guarded app routes)
-  auth/AuthProvider.tsx    Supabase session, the signed-in person's profile, loading their data
-  data/api.ts              every read and write to Supabase
-  data/store.ts            in-memory copy of what the person may see; useDb() re-renders on change
-  data/viewState.ts        filters and tabs that survive moving between pages
-  lib/                     domain logic: rules.ts (hours, overtime, status), access.ts (roles),
-                           clock.ts (company time zone), badges.ts (QR), exports.ts, format.ts
-  layout/AppShell.tsx      sidebar, top bar, mobile bottom bar, demo bar
-  components/              shared UI: ui.tsx, Overlay (toasts, dialogs), charts, location picker, photos
-  pages/                   one file per page; pages/auth/ holds sign-in, register, reset, signed-out
-  styles/                  tokens, base, layout, components, pages, auth CSS
+  main.tsx, App.tsx       start-up and routes, each page guarded by permission
+  auth/AuthProvider.tsx   session, profile, offline start-up from the phone's cache
+  data/api.ts             every read and write to Supabase
+  data/store.ts           in-memory copy of what this person may see
+  data/cache.ts           start-up data kept on the phone for offline use
+  i18n/                   en.ts and ar.ts (every text in both languages)
+  lib/offline.ts          offline scan queue (IndexedDB) and auto-sync
+  lib/rules.ts            hours, late, overtime and day status
+  lib/exports.ts, sheetRows.ts   Excel/CSV
+  layout/AppShell.tsx     sidebar, top bar, phone bottom bar
+  pages/                  Today, Scan, Workers, WorkerPage, Cards, Reports, People, Settings
+  pages/auth/             sign in, forgot password, welcome (set password from an invite)
 supabase/
-  migrations/              schema, access rules (RLS), sample-data generator
-  seed.sql                 offices, 100 employees, 8 test accounts (generated)
-  setup.sql                migrations + seed in one file for the SQL Editor (generated)
-  functions/admin-users/   Edge Function for account administration
-scripts/build-setup-sql.mjs  regenerates seed.sql and setup.sql (npm run db:setup-sql)
+  migrations/             tables, access rules, scan and edit functions, photo storage, the 5 starting sites
+  functions/admin-users/  invites, resend, set password, switch access off, remove (needs the service key)
+  templates/              invite and password emails in English and Arabic
+  seed.sql                LOCAL TEST DATA ONLY (test logins, 40 workers, sample attendance)
+  setup.sql               all migrations in one file for a new project (no sample data)
+scripts/build-setup-sql.mjs   rebuilds setup.sql after a migration changes (npm run db:setup-sql)
 ```
 
-## How data and access work
+## Run it on your computer
 
-- The browser only ever uses the public anon key. **Row Level Security decides which rows reach each person**: an employee gets only their own records, a manager only their offices, a supervisor only their team, a gatekeeper only their site's worker list. Hiding a page in the UI is a convenience; the database is the real boundary.
-- Employees check in and out through the `self_mark` database function, which stamps the server's time. They cannot write attendance rows directly.
-- "Today" is the company's day in the time zone stored in `app_settings.timezone` (default Asia/Dubai), not the viewer's computer clock.
-- Creating people and setting passwords needs the service-role key, so it runs only in the `admin-users` Edge Function, which first checks that the caller is the Owner or HR Admin.
-- **Sample data:** attendance for May 2026 and the current month is generated in the database. Each time someone opens the app, `demo_tick()` fills in the days since the last visit and moves today forward. People with their own login are not given sample marks for today, so they can check in themselves. **Reset data** in the demo bar (Owner and HR only) rebuilds everything and keeps the accounts.
+Needs Node 20+ and Docker Desktop.
 
-## Setting it up
+```
+npm install
+npx supabase start -x studio,postgres-meta,imgproxy,logflare,vector,supavisor,realtime
+npx supabase status -o env
+```
 
-### 1. Supabase project
+Create `.env.local` (it is never committed) from the status output:
 
-1. Create a project at supabase.com (free tier is fine).
-2. Open **SQL Editor**, paste the whole of `supabase/setup.sql`, and run it. This creates the tables, access rules, 100 sample employees, the 8 test accounts and the sample attendance. Run it on a fresh project only; it is not meant to be run twice.
-3. **Authentication → Sign In / Providers → Email:** turn **Confirm email** off for the demo, so people who register with an employee number can sign in straight away. Turn it back on before real use.
-4. **Authentication → URL Configuration:** set **Site URL** to the Vercel address, and add the preview addresses to **Redirect URLs** (for example `https://attendance-system-*.vercel.app/**`). Password-reset emails link back here.
+```
+VITE_SUPABASE_URL=http://127.0.0.1:55321
+VITE_SUPABASE_ANON_KEY=<ANON_KEY from the status output>
+```
 
-### 2. Vercel
+Then `npm run dev` and open http://localhost:5180.
 
-In the Vercel project, **Settings → Environment Variables**, add for Production and Preview:
+- Test sign-ins (password `LocalTest123`): `owner@local.test`, `hr@local.test`, `manager@local.test` (North Site + Warehouse), `guard@local.test` (North Site, scan only), `viewer@local.test` (South Site, view only).
+- Invite and password emails are caught locally at http://localhost:55324 (Mailpit).
+- To reset the local database to the test data: `npx supabase db reset`.
+- Phones only allow the camera on `https` pages. To scan with a real phone, use the deployed site (or a tunnel); on the computer, `localhost` is allowed.
+- The local ports are 55320–55329 (not Supabase's usual 54320–54329), so this project never clashes with another local Supabase, and because Windows often reserves 54xxx ports after WSL restarts. If `supabase start` says "Ports are not available", run `netsh interface ipv4 show excludedportrange protocol=tcp` to see the reserved ranges.
+- Invites need the `admin-users` function running locally: `npx supabase functions serve admin-users` in a second terminal.
 
-| Name | Value |
-|---|---|
-| `VITE_SUPABASE_URL` | Supabase **Project Settings → API**: Project URL |
-| `VITE_SUPABASE_ANON_KEY` | the **anon** / **publishable** key (never the service_role / secret key) |
-| `VITE_SHOW_DEMO_ACCOUNTS` | `true` for the demo, `false` for a real rollout |
+## Put it live
 
-If the Supabase integration on Vercel already added `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`, those work too. Redeploy after adding them. Without them the site shows a setup page instead of the app.
+### 1. Supabase
 
-### 3. Deploy the Edge Function
+1. Create a new project (choose a region near the UAE, for example Frankfurt or Mumbai).
+2. **SQL Editor:** paste the whole of `supabase/setup.sql` and run it once. It creates everything and the 5 starting sites, with no sample data.
+3. **Authentication → Users → Add user** for the owner (tick *Auto Confirm User*), then in the SQL Editor:
+   `select public.set_owner('owner@company.com', 'Owner Name');`
+4. **Authentication → Sign In / Providers:** turn **Allow new users to sign up** off. People only join by invite.
+5. **Authentication → URL Configuration:** **Site URL** = the live address (for example `https://attendance.company.com`). Add `https://attendance.company.com/**` and any preview address to **Redirect URLs**. Invite and password links open `/welcome`.
+6. **Authentication → Emails → SMTP Settings:** connect a real email sender (for example Resend). Supabase's built-in sender only allows a few emails an hour and is for testing.
+7. **Authentication → Emails → Templates:** paste `supabase/templates/invite.html` into **Invite user** and `supabase/templates/recovery.html` into **Reset password**. Subjects: "You have been given access | تمت إضافتك" and "Set your password | تعيين كلمة المرور".
 
-Needed for **Add person**, **Set new password** and **Remove person** on the Access page. Everything else works without it.
+### 2. The admin-users function
+
+Needed for inviting people and the other actions on **People & access**. Everything else works without it.
 
 ```
 npx supabase login
 npx supabase functions deploy admin-users --project-ref YOUR-PROJECT-REF
 ```
 
-The function reads `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY`, which Supabase provides to functions automatically.
+Supabase gives the function `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` itself. The service key never goes into the website.
 
-### Local development
+### 3. Vercel
 
-```
-npm install
-cp .env.example .env.local     # fill in your project URL and anon key
-npm run dev
-```
+**Settings → Environment Variables** (Production and Preview):
 
-After changing a migration, run `npm run db:setup-sql` to regenerate `supabase/seed.sql` and `supabase/setup.sql`.
+| Name | Value |
+|---|---|
+| `VITE_SUPABASE_URL` | Project Settings → API → Project URL |
+| `VITE_SUPABASE_ANON_KEY` | the **anon / publishable** key (never the service_role / secret key) |
 
-## Test accounts
+Redeploy after adding them. Without them the site shows a "not set up" page.
 
-All test accounts use the password **`Test@1234`**. The sign-in page lists them for one-click sign-in (hide the list with `VITE_SHOW_DEMO_ACCOUNTS=false`).
+## Cards: printing advice
 
-| Role | Email | Sees |
-|---|---|---|
-| Owner | `owner@nec.test` | Everything in every office, manages access |
-| HR Admin | `hr@nec.test` | All offices, Settings and Access |
-| Office Manager | `manager.a@nec.test` | North Site + Warehouse: dashboard, scan, approvals, reports, badges |
-| Office Manager | `manager.b@nec.test` | South Site: dashboard, scan, approvals, reports, badges |
-| Supervisor | `supervisor@nec.test` | Own team in Workshop, view only, can scan |
-| Gatekeeper | `gatekeeper@nec.test` | Badge scanner at North Site only |
-| Viewer | `viewer@nec.test` | South Site, read-only dashboard and reports |
-| Employee | `employee@nec.test` | Own day, timesheet and correction requests |
-
-New people can also register with an employee number (for example `NEC-0042`) and start as **Employee**. The `.test` addresses cannot receive email, so "Forgot password" only works for real addresses.
+- **Cards** page: pick workers, choose **A4 sheet** (10 cards per page, cut out and laminate) or **Card printer** (85.6 × 54 mm, the bank-card size for PVC card printers).
+- Print at 100% scale (no "fit to page"). Laminated paper cards are cheapest; PVC cards from a card printer last longest on site.
+- Add a photo for each worker before printing so the guard can check the face.
 
 ## Free-tier notes
 
-- Supabase free projects pause after a week without use; open the dashboard to resume.
-- Scan photos are stored as small JPEG data in the database. That is fine for a demo; move them to Supabase Storage before real use.
-- Supabase's built-in email is rate-limited and meant for testing. Switch to Resend (custom SMTP) for production.
+- Supabase free projects pause after a week without use. Use a paid plan for a real site.
+- Worker photos are shrunk on the device (480 × 480, about 30–60 KB each) and stored privately in Supabase Storage; the free tier holds 1 GB.
