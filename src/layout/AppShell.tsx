@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
@@ -9,6 +10,9 @@ import { t, useLang, type TKey } from '../i18n';
 import { has, isAdmin, navFor, type NavItem, type View } from '../lib/access';
 import { queueCount, startAutoSync, useOnline, usePending } from '../lib/offline';
 import { toggleTheme, useTheme } from '../lib/theme';
+import { curMin, today } from '../lib/clock';
+import { fmtDateLong } from '../lib/format';
+import { TimeText } from '../components/Punch';
 import type { Profile } from '../lib/types';
 
 // Menu groups for the Owner and admins. Supervisors and reception get one short list.
@@ -85,11 +89,14 @@ function LangButton({ className }: { className: string }) {
   );
 }
 
+/** The company's letters, set in a ruled box like a card number (no logo is used). */
+const mark = () => (db.settings.companyName || 'A').replace(/[^A-Za-z0-9]/g, '').slice(0, 3).toUpperCase() || 'A';
+
 function Brand() {
   const name = companyName();
   return (
     <div className="sb-brand">
-      <div className="logo" aria-hidden="true">{(db.settings.companyName || 'A').slice(0, 1)}</div>
+      <div className="logo" aria-hidden="true">{mark()}</div>
       <div style={{ minWidth: 0 }}><b>{name}</b><small>{t('app_name')}</small></div>
     </div>
   );
@@ -100,6 +107,28 @@ function Sidebar({ me, items, cur, onClose }: { me: Profile; items: NavItem[]; c
   const out = useSignOut();
   const pend = usePending(has(me, 'scan') ? me.id : null);
   const grouped = isAdmin(me);
+  const lang = useLang();
+  const box = useRef<HTMLDivElement>(null);
+  const slip = useRef<HTMLDivElement>(null);
+  const placed = useRef(false);
+  // The current item is a card pulled from the rack: one slip slides to it.
+  useLayoutEffect(() => {
+    const el = box.current, s = slip.current;
+    if (!el || !s) return;
+    const place = (glide: boolean) => {
+      const on = el.querySelector<HTMLElement>('button[aria-current=page]');
+      if (!on || !on.offsetHeight) { gsap.set(s, { opacity: 0 }); placed.current = false; return; }
+      const y = on.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop;
+      const still = !glide || !placed.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (still) gsap.set(s, { y, height: on.offsetHeight, opacity: 1 });
+      else gsap.to(s, { y, height: on.offsetHeight, opacity: 1, duration: 0.36, ease: 'expo.out', overwrite: true });
+      placed.current = true;
+    };
+    place(true);
+    const ro = new ResizeObserver(() => place(false));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [cur, lang, items.length]);
   const btn = (n: NavItem) => (
     <button key={n.v} onClick={() => { nav(n.path); onClose(); }} aria-current={n.v === cur ? 'page' : undefined}>
       <Icon name={n.icon} /><span>{navLabel(n.v)}</span>
@@ -109,7 +138,8 @@ function Sidebar({ me, items, cur, onClose }: { me: Profile; items: NavItem[]; c
   return (
     <nav className="side" aria-label={t('menu')}>
       <Brand />
-      <div className="sb-scroll">
+      <div className="sb-scroll" ref={box}>
+        <div className="sb-slip" ref={slip} aria-hidden="true" />
         {grouped ? GROUPS.map(([label, views]) => (
           <div key={label}><div className="sb-label">{t(label)}</div><div className="sb-nav">{items.filter((n) => views.includes(n.v)).map(btn)}</div></div>
         )) : <><div className="sb-label">{t('menu')}</div><div className="sb-nav">{items.map(btn)}</div></>}
@@ -118,7 +148,7 @@ function Sidebar({ me, items, cur, onClose }: { me: Profile; items: NavItem[]; c
         <div className="sb-me"><Av seed={me.id} name={me.name} /><div style={{ minWidth: 0 }}><b>{me.name}</b><small className="sb-mail" dir="ltr">{me.email}</small><small>{roleLabel(me)}</small></div></div>
         <div className="row sb-tools">
           <LangButton className="btn ghost sm" />
-          <button className="btn ghost sm" onClick={toggleTheme} aria-label={t('theme')}><Icon name="moon" /></button>
+          <ThemeButton />
           <button className="btn ghost sm" onClick={() => void out()}><Icon name="logout" />{t('sign_out')}</button>
         </div>
       </div>
@@ -132,12 +162,13 @@ function TopBar({ me, title, icon, onMenu }: { me: Profile; title: string; icon:
   return (
     <header className="top">
       <button className="iconbtn menu" onClick={onMenu} aria-label={t('open_menu')}><Icon name="menu" /></button>
-      <div className="mbrand"><div className="logo" aria-hidden="true">{(db.settings.companyName || 'A').slice(0, 1)}</div><b>{title || companyName()}</b></div>
+      <div className="mbrand"><div className="logo" aria-hidden="true">{mark()}</div><b>{title || companyName()}</b></div>
       <nav className="crumb" aria-label={t('breadcrumb')}>
         <span className="c-home">{companyName()}</span><span className="c-sep" aria-hidden="true">/</span>
         <Icon name={icon} /><b>{title}</b>
       </nav>
       <div className="sp" />
+      <TopClock />
       {n > 0 && (
         <Link className="btn ghost sm pendbtn" to="/scan" title={t('waiting_to_send')}><Icon name="refresh" /><span className="num">{n}</span><span className="hide-s">{t('waiting_to_send')}</span></Link>
       )}
@@ -169,7 +200,7 @@ function AccountMenu({ me }: { me: Profile }) {
         <div className="umenu" role="menu" aria-label={t('account_menu')}>
           <div className="um-head"><Av big seed={me.id} name={me.name} /><div style={{ minWidth: 0 }}><b>{me.name}</b><small dir="ltr">{me.email}</small><span className="um-role">{roleLabel(me)}</span></div></div>
           <LangButton className="um-item" />
-          <button role="menuitem" onClick={toggleTheme}><Icon name="moon" /><span>{theme === 'dark' ? t('light_mode') : t('dark_mode')}</span></button>
+          <button role="menuitem" onClick={toggleTheme}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /><span>{theme === 'dark' ? t('light_mode') : t('dark_mode')}</span></button>
           <div className="um-sep" role="separator" />
           <button role="menuitem" className="um-out" onClick={() => { setOpen(false); void out(); }}><Icon name="logout" /><span>{t('sign_out')}</span></button>
         </div>
@@ -205,4 +236,17 @@ function BottomNav({ items, cur }: { items: NavItem[]; cur: View | null }) {
       {rest && <button onClick={more} aria-current={items.slice(4).some((n) => n.v === cur) ? 'page' : undefined}><Icon name="more" /><span>{t('more')}</span></button>}
     </nav>
   );
+}
+
+function ThemeButton() {
+  const theme = useTheme();
+  return <button className="btn ghost sm" onClick={toggleTheme} aria-label={theme === 'dark' ? t('light_mode') : t('dark_mode')}><Icon name={theme === 'dark' ? 'sun' : 'moon'} /></button>;
+}
+
+/** The time clock on the wall: today's date and the time, updated every few seconds. */
+function TopClock() {
+  useLang();
+  const [, tick] = useState(0);
+  useEffect(() => { const id = window.setInterval(() => tick((n) => n + 1), 10_000); return () => window.clearInterval(id); }, []);
+  return <span className="top-clock" aria-hidden="true"><span>{fmtDateLong(today())}</span><b className="punch"><TimeText min={curMin()} /></b></span>;
 }

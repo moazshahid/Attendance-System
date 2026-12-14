@@ -694,4 +694,16 @@ export const en = {
   test_accounts: 'Test accounts',
   test_accounts_hint: 'For testing only. One click signs in (password {pw}).',
   test_pins_hint: 'Sample employee PINs: Sara Khalid 1001, Omar Haddad 1002, and so on in list order up to Karim Mansour 1008.',
+  // dashboard chart and punch log
+  by_day_title: 'Attendance by day',
+  by_day_sub: 'Who was in each day of {month}. Absences are shown below the line.',
+  by_day_tip: '{date}: {present} present, {late} late, {absent} absent',
+  by_day_hint: 'Point at a day to see its numbers.',
+  punch_log: "Today's punches",
+  punch_log_sub: 'Newest first',
+  no_punches_yet: 'No one has punched in yet today.',
+  most_ot: 'Most overtime',
+  most_ot_sub: 'Top of {month}',
+  no_ot_yet: 'No overtime this month.',
+  n_absent_short: '{n} absent',
 };

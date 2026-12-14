@@ -1,59 +1,25 @@
-/* Arabic: right-to-left layout and an Arabic font. The base styles were written for
-   left-to-right, so each rule that uses left/right is mirrored here. */
-:root[lang="ar"] body,:root[lang="ar"] button,:root[lang="ar"] input,:root[lang="ar"] select,:root[lang="ar"] textarea{
-  font-family:"IBM Plex Sans Arabic",Inter,system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif}
-:root[lang="ar"] body{font-size:15px;letter-spacing:0}
+/* Arabic: right-to-left layout and an Arabic font. Most rules use logical properties
+   (inline-start / inline-end); the few that cannot are mirrored here. */
+:root[lang="ar"] body,:root[lang="ar"] button,:root[lang="ar"] input,:root[lang="ar"] select,:root[lang="ar"] textarea{font-family:var(--font-ar)}
+:root[lang="ar"] body{font-size:15.5px;letter-spacing:0}
 :root[lang="ar"] h1,:root[lang="ar"] h2,:root[lang="ar"] h3{letter-spacing:0}
-:root[lang="ar"] th,:root[lang="ar"] .eyebrow,:root[lang="ar"] .sb-label,:root[lang="ar"] .wl-h{letter-spacing:0;text-transform:none;font-size:.76rem}
+/* Arabic has no capitals: drop the caps and tracking from labels and stamps */
+:root[lang="ar"] th,:root[lang="ar"] .cap,:root[lang="ar"] .sb-label,:root[lang="ar"] .wl-h,:root[lang="ar"] .plog-h,:root[lang="ar"] .sc-h,
+:root[lang="ar"] .badge,:root[lang="ar"] .kstate,:root[lang="ar"] .kt-top,:root[lang="ar"] .kt-punch span,:root[lang="ar"] .kiosk-co,
+:root[lang="ar"] .um-role,:root[lang="ar"] .auth-clock>div small{letter-spacing:0;text-transform:none;font-size:.78rem}
 
 /* arrows and chevrons point the other way */
 [dir="rtl"] .flip svg,[dir="rtl"] svg.flip-i{transform:scaleX(-1)}
 
 /* shell */
-[dir="rtl"] .dr .side{left:auto;right:0;border-right:0;border-left:1px solid var(--line);animation-name:slidein-rtl}
-@keyframes slidein-rtl{from{transform:translateX(24px);opacity:0}to{transform:none;opacity:1}}
-@media (min-width:900px){[dir="rtl"] .side{border-right:0;border-left:1px solid var(--line)}}
-[dir="rtl"] .side button:not(.sb-search):not(.btn){text-align:right}
-[dir="rtl"] .side button[aria-current=page]::before{left:auto;right:-12px;border-radius:3px 0 0 3px}
-[dir="rtl"] .side .cnt{margin-left:0;margin-right:auto}
-[dir="rtl"] .sb-search span{text-align:right}
-[dir="rtl"] .iconbtn .cnt{right:auto;left:-5px}
-[dir="rtl"] .umenu{right:auto;left:0}
-[dir="rtl"] .umenu [role=menuitem],[dir="rtl"] .umenu .um-item{text-align:right}
-[dir="rtl"] .avbtn{padding:2px 2px 2px 8px}
-[dir="rtl"] .bottom .cnt{left:auto;right:calc(50% + 6px)}
+[dir="rtl"] .dr .side{animation-name:rack-in-rtl}
+@keyframes rack-in-rtl{from{transform:translateX(28px);opacity:0}to{transform:none;opacity:1}}
 
 /* data display */
-[dir="rtl"] th,[dir="rtl"] td{text-align:right}
-[dir="rtl"] td.r,[dir="rtl"] th.r{text-align:left}
-[dir="rtl"] .sheet td:first-child{text-align:right}
-[dir="rtl"] .sheet td.rem{text-align:right}
-[dir="rtl"] th.ck,[dir="rtl"] td.ck{padding-right:12px;padding-left:0}
-[dir="rtl"] .kv dd{text-align:left}
-[dir="rtl"] .item{text-align:right}
-[dir="rtl"] .badge{padding:2px 4px 2px 10px}
-[dir="rtl"] .chip{margin:2px 0 2px 4px}
-[dir="rtl"] .dot{margin-right:0;margin-left:6px}
-[dir="rtl"] .note{padding-left:14px;padding-right:38px}
-[dir="rtl"] .note::before{left:auto;right:12px}
-[dir="rtl"] .sc::after{right:auto;left:-30px}
 [dir="rtl"] .meter span{transform-origin:right}
-[dir="rtl"] .res::before{left:auto;right:0}
-[dir="rtl"] .res.ok{background:linear-gradient(270deg,var(--ok-bg),transparent 70%),var(--card)}
-[dir="rtl"] .res.info{background:linear-gradient(270deg,var(--info-bg),transparent 70%),var(--card)}
-[dir="rtl"] .res.warn{background:linear-gradient(270deg,var(--warn-bg),transparent 70%),var(--card)}
-[dir="rtl"] .res.bad{background:linear-gradient(270deg,var(--bad-bg),transparent 70%),var(--card)}
 [dir="rtl"] .toast{padding:11px 12px 11px 14px}
 
 /* forms */
-[dir="rtl"] .ifield>svg{left:auto;right:12px}
-[dir="rtl"] .ifield input,[dir="rtl"] .typed .ifield input{padding-left:12px;padding-right:38px}
-[dir="rtl"] .pwrow input{padding-right:38px;padding-left:60px}
-[dir="rtl"] .pwtoggle{right:auto;left:6px}
-[dir="rtl"] .sw .t::after{left:auto;right:2px;transition:right .2s var(--ease)}
-[dir="rtl"] .sw input:checked+.t::after{left:auto;right:18px}
-[dir="rtl"] details.more>summary::after{margin-right:0;margin-left:4px}
-[dir="rtl"] .datepick{padding:0 12px 0 4px}
 [dir="rtl"] select{background-position:left 10px center}
 /* text typed in English (emails, numbers) stays left-to-right inside Arabic pages */
 [dir="rtl"] input[dir="ltr"]{text-align:left}

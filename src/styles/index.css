@@ -16,7 +16,7 @@
 
 /* Design tokens available as Tailwind utilities: bg-card, text-muted, border-line, text-primary ... */
 @theme inline {
-  --font-sans: Inter, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-sans: var(--font);
   --color-page: var(--page);
   --color-card: var(--card);
   --color-card2: var(--card2);

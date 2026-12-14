@@ -695,4 +695,16 @@ export const ar: Record<keyof typeof en, string> = {
   test_accounts: 'حسابات تجريبية',
   test_accounts_hint: 'للتجربة فقط. نقرة واحدة لتسجيل الدخول (كلمة المرور {pw}).',
   test_pins_hint: 'أرقام الموظفين التجريبية: سارة خالد 1001، عمر حداد 1002، وهكذا بالترتيب حتى كريم منصور 1008.',
+  // dashboard chart and punch log
+  by_day_title: 'الحضور حسب اليوم',
+  by_day_sub: 'من حضر في كل يوم من {month}. الغياب يظهر تحت الخط.',
+  by_day_tip: '{date}: {present} حاضر، {late} متأخر، {absent} غائب',
+  by_day_hint: 'أشر إلى يوم لترى أرقامه.',
+  punch_log: 'بصمات اليوم',
+  punch_log_sub: 'الأحدث أولاً',
+  no_punches_yet: 'لم يسجّل أحد حضوره بعد اليوم.',
+  most_ot: 'الأكثر عملاً إضافياً',
+  most_ot_sub: 'الأعلى في {month}',
+  no_ot_yet: 'لا يوجد عمل إضافي هذا الشهر.',
+  n_absent_short: '{n} غياب',
 };

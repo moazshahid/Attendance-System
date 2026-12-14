@@ -7,7 +7,8 @@ import tailwindcss from '@tailwindcss/vite';
 // this version, so the app opens and the scanner works with no internet. A new deployment
 // gets a new list (and a new cache name), so phones pick up updates automatically.
 function offlineWorker(): Plugin {
-  const publicFiles = ['/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png'];
+  const publicFiles = ['/manifest.webmanifest', '/favicon.svg', '/icon-192.png', '/icon-512.png',
+    '/fonts/archivo-latin.woff2', '/fonts/archivo-latin-ext.woff2'];
   return {
     name: 'offline-worker',
     apply: 'build',

@@ -4,6 +4,7 @@ import jsQR from 'jsqr';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
 import { Icon } from '../components/Icon';
+import { Punch, TimeText } from '../components/Punch';
 import { useUI } from '../components/Overlay';
 import { Empty, PageHead, Pill, WorkerPhoto } from '../components/ui';
 import { db, useDb } from '../data/store';
@@ -390,15 +391,16 @@ export default function Scan() {
 
         <div className="stack" style={{ gap: 12 }}>
           {shown ? (
-            <div className={`res big-res ${shown.tone}`} aria-live="assertive" key={shown.key}>
+            <div className={`res big-res ${shown.tone}`} aria-live="assertive" key={shown.key} data-punch-card>
               {shown.who ? <Photo who={shown.who} size={88} /> : <span className="res-ic" aria-hidden="true"><Icon name={shown.tone === 'bad' ? 'warn' : 'card'} /></span>}
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="res-title">{shown.title}{shown.time && <span className="num"> · {shown.time}</span>}</div>
+                <div className="res-title">{shown.title}</div>
                 {shown.who && <div className="res-name">{shown.who.name}</div>}
                 {shown.who && <div className="muted small">{shown.who.code}{shown.who.trade ? ` · ${shown.who.trade}` : ''}</div>}
                 {shown.detail && <div className="small" style={{ marginTop: 6 }}>{shown.detail}</div>}
                 {shown.chips.length > 0 && <div style={{ marginTop: 6 }}>{shown.chips.map((c) => <span key={c} className="chip warn">{c}</span>)}</div>}
               </div>
+              {shown.time && <Punch><TimeText text={shown.time} /></Punch>}
             </div>
           ) : (
             <div className="res info"><span className="res-ic" aria-hidden="true"><Icon name="scan" /></span><div><div className="res-title">{t('ready_to_scan')}</div><div className="small muted">{t('ready_to_scan_hint')}</div></div></div>

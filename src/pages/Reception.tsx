@@ -2,8 +2,9 @@
 // employee; each person taps their name, types their PIN and signs in or out.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
+import { Punch, TimeText } from '../components/Punch';
 import { useUI } from '../components/Overlay';
-import { Empty, Loading, WorkerPhoto, companyName, errText } from '../components/ui';
+import { Empty, Loading, WorkerPhoto, errText } from '../components/ui';
 import { employeeSign, loadReception, type BoardRow, type SignResult } from '../data/api';
 import { useDb } from '../data/store';
 import { t, useLang } from '../i18n';
@@ -41,11 +42,10 @@ export default function Reception() {
     <div className="kiosk">
       <div className="kiosk-head">
         <div>
-          <div className="kiosk-co">{companyName()}</div>
           <h1>{t('reception_title')}</h1>
           <div className="muted">{fmtDateLong(today())} · {t('in_office_n', { n: nIn, of: rows?.length ?? 0 })}</div>
         </div>
-        <div className="kiosk-clock num" aria-live="off">{fmtT(minAt(nowMs()))}</div>
+        <div className="kiosk-clock" aria-live="off"><TimeText min={minAt(nowMs())} /></div>
       </div>
 
       <label className="srch kiosk-search"><Icon name="search" /><input type="search" placeholder={t('find_your_name')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('find_your_name')} /></label>
@@ -59,11 +59,14 @@ export default function Reception() {
             const st = stateOf(r);
             return (
               <button key={r.id} type="button" role="listitem" className={`ktile ${st}`} onClick={() => open(r)}>
-                <WorkerPhoto w={{ id: r.id, name: r.name, photoPath: r.photoPath }} size={64} />
-                <b>{r.name}</b>
-                <small className="muted">{r.trade || r.code}</small>
-                <span className={`kstate ${st}`}>
-                  {st === 'in' ? t('in_since', { time: fmtT(minAt(r.inAt!)) }) : st === 'out' ? t('left_at', { time: fmtT(minAt(r.outAt!)) }) : t('not_in_yet')}
+                <span className="kt-top"><span dir="ltr">{r.code}</span><span className={`kstate ${st}`}>{st === 'in' ? t('in') : st === 'out' ? t('left') : t('not_in_yet')}</span></span>
+                <span className="kt-body">
+                  <WorkerPhoto w={{ id: r.id, name: r.name, photoPath: r.photoPath }} size={52} />
+                  <span style={{ minWidth: 0 }}><b>{r.name}</b><small>{r.trade || r.code}</small></span>
+                </span>
+                <span className="kt-punch">
+                  <span>{t('in')}<Punch stamp={false} className={r.inAt ? '' : 'none'}>{r.inAt ? <TimeText min={minAt(r.inAt)} /> : '—'}</Punch></span>
+                  <span>{t('out')}<Punch stamp={false} className={r.outAt ? '' : 'none'}>{r.outAt ? <TimeText min={minAt(r.outAt)} /> : '—'}</Punch></span>
                 </span>
               </button>
             );
@@ -83,6 +86,12 @@ function SignDialog({ r, onDone }: { r: BoardRow; onDone: () => void }) {
   const [res, setRes] = useState<Extract<SignResult, { ok: true }> | null>(null);
   const st = stateOf(r);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A wrong PIN shakes the box (the message under it says what to do).
+  useEffect(() => {
+    const el = inputRef.current;
+    if (!err || !el) return;
+    el.classList.remove('shake'); void el.offsetWidth; el.classList.add('shake');
+  }, [err]);
 
   useEffect(() => { inputRef.current?.focus(); }, []);
   // Close by itself a few seconds after signing, ready for the next person.
@@ -116,9 +125,11 @@ function SignDialog({ r, onDone }: { r: BoardRow; onDone: () => void }) {
     const worked = res.inAt && res.outAt ? Math.round((new Date(res.outAt).getTime() - new Date(res.inAt).getTime()) / 60000) : 0;
     return (
       <div className="ksign-done" role="status">
-        <div className={`ksign-ic ${dup ? 'neu' : isIn ? 'ok' : 'info'}`}><Icon name={dup ? 'clock' : 'check'} /></div>
         <h2>{dup ? t('already_signed', { name: r.name.split(' ')[0] }) : isIn ? t('welcome_name', { name: r.name.split(' ')[0] }) : t('goodbye_name', { name: r.name.split(' ')[0] })}</h2>
-        <p className="big-time num">{fmtT(minAt(res.at))}</p>
+        <div className={`ksign-card ${dup ? 'neu' : isIn ? 'ok' : 'info'}`} data-punch-card>
+          <div className="kt-top"><span dir="ltr">{r.code}</span><span>{isIn ? t('in') : t('out')}</span></div>
+          <Punch min={minAt(res.at)} />
+        </div>
         <p className="muted">{dup ? t('dup_sign_note') : isIn ? t('signed_in_at') : worked ? t('signed_out_worked', { time: fmtHM(worked) }) : t('signed_out_at')}</p>
         <button className="btn" onClick={() => { closeModal(); onDone(); }}>{t('done')}</button>
       </div>
@@ -141,7 +152,7 @@ function SignDialog({ r, onDone }: { r: BoardRow; onDone: () => void }) {
       <div className="pinpad" dir="ltr" aria-hidden="true">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'].map((d) => d === 'ok'
           ? <button key={d} type="submit" tabIndex={-1} className="pk ok" disabled={busy || pin.length < 4}><Icon name="check" /></button>
-          : <button key={d} type="button" tabIndex={-1} className={`pk ${d === 'del' ? 'del' : ''}`} onClick={() => press(d)}>{d === 'del' ? '⌫' : d}</button>)}
+          : <button key={d} type="button" tabIndex={-1} className={`pk ${d === 'del' ? 'del' : ''}`} onClick={() => press(d)}>{d === 'del' ? <Icon name="del" /> : d}</button>)}
       </div>
       {err && <div className="note bad" role="alert">{err}</div>}
       <div className="row">
