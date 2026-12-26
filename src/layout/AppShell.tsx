@@ -24,8 +24,8 @@ function where(path: string): { v: View | null; title: string; icon: string } {
   if (path.startsWith('/workers/')) return { v: isAdmin(db.me) ? 'workers' : 'sites', title: t('worker'), icon: 'user' };
   if (path.startsWith('/employees/')) return { v: 'employees', title: t('employee'), icon: 'user' };
   if (path.startsWith('/cards')) return { v: 'workers', title: t('nav_cards'), icon: 'card' };
-  const v = (['workers', 'scan', 'employees', 'reception', 'sites', 'people', 'settings'] as View[]).find((x) => path.startsWith('/' + x)) ?? null;
-  const icons: Record<View, string> = { workers: 'users', scan: 'scan', employees: 'user', reception: 'desk', sites: 'site', people: 'acc', settings: 'set' };
+  const v = (['workers', 'scan', 'employees', 'payroll', 'reception', 'sites', 'people', 'settings'] as View[]).find((x) => path.startsWith('/' + x)) ?? null;
+  const icons: Record<View, string> = { workers: 'users', scan: 'scan', employees: 'user', payroll: 'money', reception: 'desk', sites: 'site', people: 'acc', settings: 'set' };
   return { v, title: v ? navLabel(v) : '', icon: v ? icons[v] : 'dash' };
 }
 

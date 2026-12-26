@@ -20,6 +20,7 @@ const WorkerPage = lazy(() => import('./pages/WorkerPage'));
 const Cards = lazy(() => import('./pages/Cards'));
 const People = lazy(() => import('./pages/People'));
 const Settings = lazy(() => import('./pages/Settings'));
+const Payroll = lazy(() => import('./pages/Payroll'));
 
 const FullLoading = () => <div className="auth-loading"><Loading /></div>;
 
@@ -85,6 +86,7 @@ function AppRoutes() {
           <Route path="/scan" element={<Allow ok={has(me, 'scan')}><Scan /></Allow>} />
           <Route path="/employees" element={<Allow ok={admin}><Dashboard key="e" kind="employee" /></Allow>} />
           <Route path="/employees/:id" element={<Allow ok={admin}><WorkerPage /></Allow>} />
+          <Route path="/payroll" element={<Allow ok={admin}><Payroll /></Allow>} />
           <Route path="/reception" element={<Allow ok={admin || isReception(me)}><Reception /></Allow>} />
           <Route path="/sites" element={<Allow ok={admin || me.role === 'supervisor'}><Sites /></Allow>} />
           <Route path="/cards" element={<Allow ok={admin}><Cards /></Allow>} />

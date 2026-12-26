@@ -40,7 +40,7 @@ export function visibleWorkers(u: Profile | null | undefined): Worker[] {
   return db.workers.filter((w) => w.kind === 'worker' && ids.has(w.siteId));
 }
 
-export type View = 'workers' | 'scan' | 'employees' | 'reception' | 'sites' | 'people' | 'settings';
+export type View = 'workers' | 'scan' | 'employees' | 'payroll' | 'reception' | 'sites' | 'people' | 'settings';
 export interface NavItem { v: View; path: string; icon: string }
 
 export function navFor(u: Profile | null | undefined): NavItem[] {
@@ -50,6 +50,7 @@ export function navFor(u: Profile | null | undefined): NavItem[] {
       { v: 'workers', path: '/workers', icon: 'users' },
       { v: 'scan', path: '/scan', icon: 'scan' },
       { v: 'employees', path: '/employees', icon: 'user' },
+      { v: 'payroll', path: '/payroll', icon: 'money' },
       { v: 'reception', path: '/reception', icon: 'desk' },
       { v: 'sites', path: '/sites', icon: 'site' },
       { v: 'people', path: '/people', icon: 'acc' },
