@@ -14,22 +14,51 @@ export interface PersonStatus { confirmed: boolean; lastSignIn: string | null }
 
 export interface Rules {
   shiftStart: number; lateAfter: number; normalMin: number; breakMin: number; autoBreakAfter: number;
-  halfBelow: number; otBlock: number; rateWork: number; rateOff: number; workDays: boolean[];
+  halfBelow: number; otBlock: number; workDays: boolean[];
+  /** Payroll (the salary sheet): days a monthly package is divided by (26). */
+  payDays: number;
+  /** Overtime minutes a day that Basic already pays for, when the package says so (120 = 2 hours). */
+  dailyOtMin: number;
+  /** Overtime hours count this many times (1.25). */
+  otRate: number;
+  /** Holiday and Friday hours are paid at (Basic + Transport + Housing) divided by this (260). */
+  holidayDivisor: number;
 }
 export interface Settings {
   companyName: string; companyNameAr: string; codePrefix: string; timezone: string; dupMinutes: number; rules: Rules;
 }
 
-export interface Site { id: string; name: string; city: string; active: boolean; sort: number }
+export type SiteType = 'office' | 'camp' | 'yard' | 'workshop' | 'project' | 'rental';
+export interface Site { id: string; name: string; city: string; active: boolean; sort: number; type: SiteType; client: string }
+
+/** The visa company a person is under (DXB, AUH, NEC-TECH, ARBAB). */
+export interface Company { id: string; code: string; name: string; sort: number; active: boolean }
+export interface Designation { id: string; name: string; nameAr: string; sort: number; active: boolean }
 
 export interface Worker {
   id: number; code: string; name: string; siteId: string; trade: string; kind: 'worker' | 'employee';
   idNumber: string | null; phone: string | null; photoPath: string | null;
   status: 'active' | 'left'; joinedOn: string | null; leftOn: string | null; note: string | null;
+  companyId: string | null; designationId: string | null; paySection: PaySection;
 }
+/** The block of the salary sheet a person is in. */
+export type PaySection = 'office' | 'site';
 
-/** Pay per hour (AED), normal and overtime. */
-export interface Rate { hourly: number; ot: number }
+/** A monthly salary package (AED), from its start month until the next package. */
+export interface Package {
+  id: number; workerId: number; starts: string; // 'YYYY-MM'
+  basic: number; transport: number; housing: number; mess: number;
+  /** Basic includes 2 overtime hours a day (the sheet's 273 hours a month). */
+  otInBasic: boolean;
+  contractSalary: number; wps: number; note: string | null;
+}
+/** What the accounts team types for one person in one month. */
+export interface PayEntry {
+  w: number; training: number; insurance: number; advance: number; messDed: number;
+  adjPlus: number; adjMinus: number; paid: number; wps: number | null; cash: number | null; difference: number | null; remark: string;
+}
+/** A value typed in place of the one from attendance, for one person at one site in one month. */
+export interface LineOverride { w: number; site: string; days: number | null; messDays: number | null; extraOt: number | null; holidayOt: number | null }
 
 export interface Holiday { id: string; name: string; from: string; to: string; yearly: boolean; sites: string[] | null }
 

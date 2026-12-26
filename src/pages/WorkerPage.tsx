@@ -7,16 +7,16 @@ import { Icon } from '../components/Icon';
 import { Confirm, useUI } from '../components/Overlay';
 import { WorkerForm } from '../components/WorkerForm';
 import { PinDialog } from '../components/PinDialog';
-import { RateInput } from './Dashboard';
 import { Denied, Empty, Loading, MonthPicker, OptionChip, PageHead, Pill, StatCard, StatusBadge, WorkerPhoto, errText, siteName, Field } from '../components/ui';
 import { deleteWorker, editDay, fetchScans, loadWorkerMonth, reissueCard, updateWorker } from '../data/api';
 import { db, useDb } from '../data/store';
 import { t, useLang, type TKey } from '../i18n';
 import { canOnWorker, has, isAdmin } from '../lib/access';
-import { money, payFor } from '../lib/pay';
+import { aed, packageFor } from '../lib/payroll';
+import { PackageDialog } from '../components/PackageDialog';
 import { atDayMin, minAt, minOfDay, nowMs, thisMonth, today } from '../lib/clock';
 import { downloadCSV, downloadWorkbook, fileSafe, type Cell } from '../lib/exports';
-import { fmtDate, fmtDateLong, fmtHM, fmtT, fromMin, toMin, ago } from '../lib/format';
+import { fmtDate, fmtDateLong, fmtHM, fmtT, fromMin, toMin, ago, monthName } from '../lib/format';
 import { LEAVE_TYPES, calcDay, sheet } from '../lib/rules';
 import { dayHeader, dayRow, hrs, leaveText } from '../lib/sheetRows';
 import type { DayCalc, LogEntry, ScanRow, Worker } from '../lib/types';
@@ -136,7 +136,7 @@ export default function WorkerPage() {
               {isAdmin(me) && <button className="btn soft-bad sm" onClick={remove}><Icon name="trash" />{t('delete')}</button>}
             </div>
           )}
-          {admin && <PayBox w={w} x={x} />}
+          {admin && <PackageBox w={w} ym={ym} />}
         </div>
 
         <div className="stack" style={{ gap: 14, minWidth: 0 }}>
@@ -215,21 +215,28 @@ function BackLink({ to }: { to: string }) {
   return <Link className="backlink" to={to}><Icon name="back" className="flip-i" />{label}</Link>;
 }
 
-/** Hourly rates and this month's pay (Owner and admins). */
-function PayBox({ w, x }: { w: Worker; x: { normal: number; ot: number } }) {
-  const p = payFor(w, x);
+/** The salary package that applies to the month shown (Owner and admins). */
+function PackageBox({ w, ym }: { w: Worker; ym: string }) {
+  const { openModal } = useUI();
+  const p = packageFor(w.id, ym);
   return (
     <div className="paybox">
-      <div className="row between"><b>{t('pay')}</b><small className="muted">{t('currency_per_hour')}</small></div>
-      <div className="fl">
-        <label className="f"><span>{t('rate_hourly')}</span><RateInput w={w} field="hourly" big /></label>
-        <label className="f"><span>{t('rate_ot')}</span><RateInput w={w} field="ot" big /></label>
+      <div className="row between">
+        <b>{t('pk_title')}</b>
+        <button className="btn ghost sm" onClick={() => openModal(<PackageDialog w={w} starts={ym} />)}><Icon name="edit" />{p ? t('pk_change') : t('pk_add')}</button>
       </div>
-      <dl className="kv">
-        <dt>{t('pay_normal')}</dt><dd className="num" dir="ltr">{p.normalH} h × {money(p.rate.hourly)} = {money(p.normal)}</dd>
-        <dt>{t('pay_ot')}</dt><dd className="num" dir="ltr">{p.otH} h × {money(p.rate.ot)} = {money(p.ot)}</dd>
-        <dt><b>{t('pay_total')}</b></dt><dd className="num"><b>{t('currency')} {money(p.total)}</b></dd>
-      </dl>
+      {p ? (
+        <dl className="kv">
+          <dt>{t('pk_basic')}</dt><dd className="num">{aed(p.basic)}</dd>
+          <dt>{t('pk_transport')}</dt><dd className="num">{aed(p.transport)}</dd>
+          <dt>{t('pk_housing')}</dt><dd className="num">{aed(p.housing)}</dd>
+          <dt>{t('pk_mess')}</dt><dd className="num">{aed(p.mess)}</dd>
+          <dt><b>{t('ps_package_gross')}</b></dt><dd className="num"><b>{t('currency')} {aed(p.basic + p.transport + p.housing + p.mess)}</b></dd>
+          <dt>{t('pk_contract')}</dt><dd className="num">{p.contractSalary ? aed(p.contractSalary) : '—'}</dd>
+          <dt>{t('pk_wps')}</dt><dd className="num">{p.wps ? aed(p.wps) : '—'}</dd>
+        </dl>
+      ) : <p className="small muted" style={{ margin: 0 }}>{t('pk_none', { month: monthName(ym) })}</p>}
+      {p && <small className="muted">{t('pk_from', { month: monthName(p.starts) })}{p.note ? ` · ${p.note}` : ''}</small>}
     </div>
   );
 }

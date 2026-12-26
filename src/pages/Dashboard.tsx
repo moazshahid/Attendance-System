@@ -1,7 +1,7 @@
 // Workers dashboard and Employee dashboard (Owner and admins): who is in today, the month's
-// hours and overtime, pay from each person's hourly rates, export to Excel/CSV, and
-// QR cards (workers) or reception PINs (employees).
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
+// hours and overtime, each person's package and what the salary sheet pays them, export to
+// Excel/CSV, and QR cards (workers) or reception PINs (employees).
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { DayChart, dayCounts } from '../components/DayChart';
@@ -11,21 +11,21 @@ import { useUI } from '../components/Overlay';
 import { PinDialog } from '../components/PinDialog';
 import { WorkerForm } from '../components/WorkerForm';
 import { Empty, Loading, MonthPicker, PageHead, Pill, SiteSelect, StatCard, StatusBadge, WorkerPhoto, companyName, errText, siteName } from '../components/ui';
-import { loadMonth, loadRecent, saveRate } from '../data/api';
+import { loadMonth, loadPayMonth, loadRecent } from '../data/api';
 import { db, getAtt, useDb } from '../data/store';
 import { getLang, t, useLang } from '../i18n';
 import { sitesListFor } from '../lib/access';
 import { thisMonth, today } from '../lib/clock';
 import { downloadCSV, downloadWorkbook, fileSafe, type Cell } from '../lib/exports';
 import { daysIn, fmtH, fmtT, monthName, num, pad } from '../lib/format';
-import { money, payFor, rateOf, suggestOt, type Pay } from '../lib/pay';
+import { aed, buildPayroll, type PayRow } from '../lib/payroll';
 import { calcDay, sheet } from '../lib/rules';
 import { dayHeader, dayRow, hrs } from '../lib/sheetRows';
 import type { DayCalc, Sheet, Worker } from '../lib/types';
 
 type Kind = 'worker' | 'employee';
 type SortKey = 'name' | 'days' | 'normal' | 'ot' | 'pay';
-interface Row { w: Worker; s: Sheet; c: DayCalc | null; pay: Pay }
+interface Row { w: Worker; s: Sheet; c: DayCalc | null; pay: PayRow | undefined }
 
 const OFF = ['off', 'holiday', 'leave', 'notyet', 'future'];
 
@@ -51,7 +51,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
   useEffect(() => {
     let live = true;
     setBusy(true);
-    loadMonth(ym).then(() => { if (live) setErr(''); }).catch((e) => { if (live) setErr(errText(e)); }).finally(() => { if (live) setBusy(false); });
+    Promise.all([loadMonth(ym), loadPayMonth(ym)]).then(() => { if (live) setErr(''); }).catch((e) => { if (live) setErr(errText(e)); }).finally(() => { if (live) setBusy(false); });
     return () => { live = false; };
   }, [ym]);
   useEffect(() => {
@@ -62,37 +62,39 @@ export default function Dashboard({ kind }: { kind: Kind }) {
 
   const monthData = db.months.get(ym);
   const first = `${ym}-01`, last = `${ym}-${pad(daysIn(ym))}`;
+  const payMonth = db.payMonths.get(ym);
   const rows = useMemo(() => {
     const out: Row[] = [];
     if (!monthData) return out;
+    const pay = new Map(payMonth ? buildPayroll(ym).rows.map((r) => [r.w, r]) : []);
     const withRecords = new Set([...monthData.values()].map((a) => a.w));
     for (const w of db.workers) {
       if (w.kind !== kind || (isW && site !== 'all' && w.siteId !== site)) continue;
       const employed = (!w.joinedOn || w.joinedOn <= last) && (w.status === 'active' || !w.leftOn || w.leftOn >= first);
       if (!employed && !withRecords.has(w.id)) continue;
       const s = sheet(w, ym);
-      out.push({ w, s, c: current && w.status === 'active' ? calcDay(w, T, getAtt(w.id, T)) : null, pay: payFor(w, s.t) });
+      out.push({ w, s, c: current && w.status === 'active' ? calcDay(w, T, getAtt(w.id, T)) : null, pay: pay.get(w.id) });
     }
     return out;
-  }, [monthData, db.workers, db.rates, db.recent, kind, site, ym, current, T]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [monthData, payMonth, db.workers, db.packages, db.recent, kind, site, ym, current, T]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ql = q.trim().toLowerCase();
   const list = rows.filter(({ w }) => !ql || w.name.toLowerCase().includes(ql) || w.code.toLowerCase().includes(ql) || w.trade.toLowerCase().includes(ql));
   const val = (r: Row): number | string => {
     switch (sort.k) {
       case 'days': return r.s.t.present; case 'normal': return r.s.t.normal; case 'ot': return r.s.t.ot;
-      case 'pay': return r.pay.total; default: return r.w.name.toLowerCase();
+      case 'pay': return r.pay?.payable ?? 0; default: return r.w.name.toLowerCase();
     }
   };
   list.sort((a, b) => { const x = val(a), y = val(b); const c = x < y ? -1 : x > y ? 1 : 0; return (sort.desc ? -c : c) || a.w.name.localeCompare(b.w.name); });
 
   const sum = list.reduce((a, r) => {
     a.days += r.s.t.present; a.normal += r.s.t.normal; a.ot += r.s.t.ot; a.total += r.s.t.total;
-    a.payN += r.pay.normal; a.payO += r.pay.ot; a.pay += r.pay.total;
+    a.pkg += r.pay?.packageGross ?? 0; a.gross += r.pay?.gross ?? 0; a.pay += r.pay?.payable ?? 0;
     if (r.s.t.ot > 0) a.withOt++;
-    if (!r.pay.rate.hourly) a.noRate++;
+    if (!r.pay?.hasPackage) a.noRate++;
     return a;
-  }, { days: 0, normal: 0, ot: 0, total: 0, payN: 0, payO: 0, pay: 0, withOt: 0, noRate: 0 });
+  }, { days: 0, normal: 0, ot: 0, total: 0, pkg: 0, gross: 0, pay: 0, withOt: 0, noRate: 0 });
   const todays = list.filter((r) => r.c);
   const here = todays.filter((r) => r.c!.onsite).length;
   const arrived = todays.filter((r) => r.c!.inMin != null).length;
@@ -127,13 +129,13 @@ export default function Dashboard({ kind }: { kind: Kind }) {
   const fileBase = `${isW ? 'workers' : 'employees'}-pay-${ym}${isW && site !== 'all' ? '-' + fileSafe(siteLabel) : ''}`;
   const payHeader = (): Cell[] => [
     t('employee_no'), t('full_name'), t('trade'), t('site'), t('days_present'), t('days_late'), t('days_absent'), t('days_leave'),
-    t('normal_h'), t('overtime_h'), t('total_h'), t('rate_hourly'), t('rate_ot'), t('pay_normal'), t('pay_ot'), t('pay_total'),
+    t('normal_h'), t('overtime_h'), t('total_h'), t('ps_package_gross'), t('ps_gross'), t('ps_payable'),
   ];
   const payRow = ({ w, s, pay }: Row): Cell[] => [
     w.code, w.name, w.trade, siteName(w.siteId, db.siteMap), s.t.present, s.t.late, s.t.absent, s.t.leave,
-    hrs(s.t.normal), hrs(s.t.ot), hrs(s.t.total), pay.rate.hourly, pay.rate.ot, pay.normal, pay.ot, pay.total,
+    hrs(s.t.normal), hrs(s.t.ot), hrs(s.t.total), pay?.packageGross ?? '', pay?.gross ?? '', pay ? Math.round(pay.payable * 100) / 100 : '',
   ];
-  const totalRow = (): Cell[] => [t('totals'), '', '', '', sum.days, '', '', '', hrs(sum.normal), hrs(sum.ot), hrs(sum.total), '', '', +sum.payN.toFixed(2), +sum.payO.toFixed(2), +sum.pay.toFixed(2)];
+  const totalRow = (): Cell[] => [t('totals'), '', '', '', sum.days, '', '', '', hrs(sum.normal), hrs(sum.ot), hrs(sum.total), +sum.pkg.toFixed(2), +sum.gross.toFixed(2), +sum.pay.toFixed(2)];
 
   async function exportExcel() {
     setExporting(true);
@@ -172,7 +174,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
           : <StatCard label={t('days_present')} n={num(sum.days)} icon="check" tone="ok" sub={t('people_n', { n: list.length })} />}
         <StatCard label={t('hours_month')} n={fmtH(sum.total)} icon="clock" sub={t('normal_ot_split', { normal: fmtH(sum.normal), ot: fmtH(sum.ot) })} />
         <StatCard label={t('overtime')} n={`${fmtH(sum.ot)} h`} icon="rep" tone="warn" sub={t('people_with_ot', { n: sum.withOt })} />
-        <StatCard label={t('pay_month')} n={money(sum.pay)} icon="money" sub={sum.noRate ? t('n_without_rate', { n: sum.noRate }) : `${t('currency')} · ${t('normal_plus_ot')}`} tone={sum.noRate ? 'warn' : undefined} />
+        <StatCard label={t('pay_month')} n={aed(sum.pay)} icon="money" sub={sum.noRate ? t('pay_no_package_n', { n: sum.noRate }) : `${t('currency')} · ${t('pay_from_sheet')}`} tone={sum.noRate ? 'warn' : undefined} />
       </div>
 
       <div className="dg2">
@@ -223,7 +225,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
           </div>
           <label className="srch"><Icon name="search" /><input type="search" placeholder={isW ? t('search_workers') : t('search_employees')} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t('search')} /></label>
         </div>
-        <p className="small muted" style={{ margin: '-4px 0 10px' }}>{t('rates_hint')}</p>
+        <p className="small muted" style={{ margin: '-4px 0 10px' }}>{t('dash_pay_hint')}</p>
 
         {busy && !monthData ? <Loading /> : list.length === 0 ? (
           <Empty title={rows.length ? t('nothing_matches') : isW ? t('no_workers_title') : t('no_employees_title')}>
@@ -240,9 +242,8 @@ export default function Dashboard({ kind }: { kind: Kind }) {
                   {th('days', t('col_days'))}
                   {th('normal', t('normal_h'))}
                   {th('ot', t('overtime_h'))}
-                  <th className="r">{t('rate_hourly')}</th>
-                  <th className="r">{t('rate_ot')}</th>
-                  {th('pay', t('pay_total'))}
+                  <th className="r hide-m">{t('ps_package_gross')}</th>
+                  {th('pay', t('ps_payable'))}
                   {!isW && <th className="hide-m">{t('pin')}</th>}
                 </tr>
               </thead>
@@ -258,9 +259,8 @@ export default function Dashboard({ kind }: { kind: Kind }) {
                       <td className="r num">{s.t.present}{s.t.absent ? <small className="bad-t">{t('n_absent_short', { n: s.t.absent })}</small> : null}</td>
                       <td className="r num">{fmtH(s.t.normal, true)}</td>
                       <td className="r num">{fmtH(s.t.ot, true)}</td>
-                      <td className="r" onClick={(e) => e.stopPropagation()}><RateInput w={w} field="hourly" /></td>
-                      <td className="r" onClick={(e) => e.stopPropagation()}><RateInput w={w} field="ot" /></td>
-                      <td className="r num"><b>{money(pay.total)}</b>{pay.ot > 0 && <small className="muted">{t('incl_ot', { n: money(pay.ot) })}</small>}</td>
+                      <td className="r num hide-m">{pay?.hasPackage ? aed(pay.packageGross) : <small className="warn-t">{t('pay_no_package')}</small>}</td>
+                      <td className="r num"><b>{pay ? aed(pay.payable) : '—'}</b>{pay && pay.otPay > 0 && <small className="muted">{t('incl_ot', { n: aed(pay.otPay) })}</small>}</td>
                       {!isW && <td className="hide-m" onClick={(e) => e.stopPropagation()}>
                         <button className={`btn sm ${db.pins.has(w.id) ? 'ghost' : ''}`} onClick={() => openModal(<PinDialog w={w} />)}><Icon name="key" />{db.pins.has(w.id) ? t('change_pin') : t('set_pin')}</button>
                       </td>}
@@ -276,8 +276,8 @@ export default function Dashboard({ kind }: { kind: Kind }) {
                   <td className="r num">{num(sum.days)}</td>
                   <td className="r num">{fmtH(sum.normal)}</td>
                   <td className="r num">{fmtH(sum.ot)}</td>
-                  <td /><td />
-                  <td className="r num">{t('currency')} {money(sum.pay)}</td>
+                  <td className="r num hide-m">{aed(sum.pkg)}</td>
+                  <td className="r num">{t('currency')} {aed(sum.pay)}</td>
                   {!isW && <td className="hide-m" />}
                 </tr>
               </tfoot>
@@ -285,42 +285,7 @@ export default function Dashboard({ kind }: { kind: Kind }) {
           </div>
         )}
       </div>
-      <p className="small muted" style={{ marginTop: 10 }}>{t('pay_note', { normal: fmtH(db.settings.rules.normalMin), brk: db.settings.rules.breakMin })}</p>
+      <p className="small muted" style={{ marginTop: 10 }}>{t('dash_pay_note')}</p>
     </>
-  );
-}
-
-/** An hourly rate that saves when you leave the box or press Enter. */
-export function RateInput({ w, field, big }: { w: Worker; field: 'hourly' | 'ot'; big?: boolean }) {
-  useDb();
-  const { toast } = useUI();
-  const rate = rateOf(w.id);
-  const cur = rate[field];
-  const [v, setV] = useState(cur ? String(cur) : '');
-  const [focus, setFocus] = useState(false);
-  const [saving, setSaving] = useState(false);
-  useEffect(() => { if (!focus) setV(cur ? String(cur) : ''); }, [cur, focus]);
-
-  async function commit() {
-    setFocus(false);
-    const n = v.trim() === '' ? 0 : Number(v.replace(',', '.'));
-    if (!isFinite(n) || n < 0 || n > 100000) { toast(t('rate_bad'), { bad: true }); setV(cur ? String(cur) : ''); return; }
-    const val = Math.round(n * 100) / 100;
-    if (val === cur) return;
-    const next = { ...rate, [field]: val };
-    if (field === 'hourly' && !rate.ot && val) next.ot = suggestOt(val);
-    setSaving(true);
-    try { await saveRate(w.id, next); }
-    catch (e) { toast(errText(e), { bad: true }); setV(cur ? String(cur) : ''); }
-    finally { setSaving(false); }
-  }
-  const key = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
-    if (e.key === 'Escape') { setV(cur ? String(cur) : ''); setTimeout(() => (e.target as HTMLInputElement).blur(), 0); }
-  };
-  return (
-    <input className={`rate ${big ? 'big' : ''} ${saving ? 'saving' : ''} ${!cur && field === 'hourly' ? 'empty' : ''}`} type="text" inputMode="decimal" dir="ltr"
-      value={v} placeholder="0.00" onFocus={(e) => { setFocus(true); e.target.select(); }} onChange={(e) => setV(e.target.value.replace(/[^\d.,]/g, ''))}
-      onBlur={() => void commit()} onKeyDown={key} aria-label={`${field === 'hourly' ? t('rate_hourly') : t('rate_ot')} · ${w.name}`} />
   );
 }

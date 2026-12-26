@@ -1,4 +1,4 @@
-/* Pay sheet, Site dashboard, reception kiosk, test sign-ins. */
+/* Pay sheet, payroll, Site dashboard, reception kiosk. */
 
 /* ---------- pay sheet ---------- */
 .paytable td{padding:8px 12px;vertical-align:middle}
@@ -14,6 +14,36 @@ input.rate.saving{opacity:.55}
 input.rate.big{width:100%;min-height:42px;font-size:1rem;border:1px solid var(--line2);background:var(--card)}
 .paybox{margin-top:16px;padding:14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--card2);display:flex;flex-direction:column;gap:10px}
 .paybox .kv{margin:0}
+/* ---------- payroll: package, lines, typed amounts ---------- */
+.modal.wide{max-width:980px}
+.pkg-grid,.pay-sum{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px 16px;margin:0}
+.pkg-grid dt,.pay-sum dt{font-size:.68rem;color:var(--muted);font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+.pkg-grid dd,.pay-sum dd{margin:2px 0 0;font-weight:650;font-variant-numeric:tabular-nums}
+.pay-sum{padding:14px;border:1px solid var(--line);border-top:3px double var(--line2);border-radius:var(--r-sm);background:var(--card2)}
+.pay-sum>div:last-child dd{font-size:1.15rem;color:var(--primary)}
+.pe-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.pe-grid input{font-variant-numeric:tabular-nums;text-align:end}
+.plines td{padding:6px 10px}
+.plines input.rate{width:72px}
+.plines input.rate::placeholder{color:var(--faint);font-weight:600}
+.pl-site{display:inline-block!important;margin-inline-end:6px;padding:1px 7px;border:1px solid var(--line);border-radius:4px;background:var(--card2);white-space:nowrap}
+.sm-select{width:auto;min-height:34px;font-size:.82rem;padding-block:4px}
+.paytable tr.grp td{background:var(--card2);border-top:1.5px solid var(--rule);font-size:.82rem;padding-block:7px}
+.paytable tr.grp td.r{font-weight:800}
+.paytable tbody tr.clickable{cursor:pointer}
+.paytable tbody tr.clickable:hover td{background:color-mix(in srgb,var(--primary) 5%,var(--card))}
+.pk-hist{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.pk-hist li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid var(--line)}
+.pk-hist small{display:block}
+
+/* ---------- settings: companies and designations as chips ---------- */
+.chips-list{display:flex;flex-wrap:wrap;gap:8px}
+.chip-b{display:inline-flex;align-items:baseline;gap:8px;padding:7px 12px;border:1px solid var(--line2);border-radius:6px;background:var(--card);color:inherit;font:inherit;font-size:.86rem;cursor:pointer;transition:border-color var(--duration-quick),background var(--duration-quick)}
+.chip-b:hover{border-color:var(--primary);background:var(--card2)}
+.chip-b span{color:var(--muted)}
+.chip-b small{color:var(--muted);font-variant-numeric:tabular-nums;font-weight:700}
+.chip-b.off{opacity:.55;border-style:dashed}
+
 .pin-input{font-variant-numeric:tabular-nums;letter-spacing:.3em;font-size:1.1rem;max-width:180px}
 .pin-input.big{max-width:none;font-size:1.8rem;text-align:center;letter-spacing:.5em;min-height:58px;font-weight:800}
 

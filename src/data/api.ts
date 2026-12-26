@@ -4,8 +4,8 @@ import { supabase } from '../lib/supabase';
 import { atDayMin, minOfDay, nowMs, setServerOffset, setTimezone, today } from '../lib/clock';
 import { addDays, daysIn } from '../lib/format';
 import { isAdmin } from '../lib/access';
-import type { Att, Holiday, LogEntry, PersonStatus, Profile, Rate, Role, Rules, ScanRow, Settings, Site, Worker } from '../lib/types';
-import { DEFAULT_RULES, bump, db, dropAtt, putAtt, setSites, setWorkers, upsertWorker } from './store';
+import type { Att, Company, Designation, Holiday, LineOverride, LogEntry, Package, PayEntry, PersonStatus, Profile, Role, Rules, ScanRow, Settings, Site, SiteType, Worker } from '../lib/types';
+import { DEFAULT_RULES, bump, db, dropAtt, putAtt, setCompanies, setDesignations, setSites, setWorkers, upsertWorker, type PayMonth } from './store';
 import { saveBoot, type Boot } from './cache';
 import { newScanId } from '../lib/offline';
 
@@ -26,11 +26,11 @@ function check<T>(res: { data: unknown; error: PostgrestError | null }): T {
 }
 export function toAppError(e: { message?: string; code?: string } | null | undefined): AppError {
   const msg = e?.message ?? 'error';
-  const known = ['pin_taken', 'pin_bad', 'pin_not_set', 'pin_locked', 'not_allowed', 'reason_required', 'future_day', 'future_time', 'check_in_required', 'check_in_wrong_day', 'bad_times', 'bad_request'];
+  const known = ['pin_taken', 'pin_bad', 'pin_not_set', 'pin_locked', 'not_allowed', 'reason_required', 'future_day', 'future_time', 'check_in_required', 'check_in_wrong_day', 'bad_times', 'bad_request', 'month_locked'];
   const k = known.find((x) => msg.includes(x));
   if (k) return new AppError(k, msg);
   if (e?.code === '42501' || /row-level security|permission denied/i.test(msg)) return new AppError('not_allowed', msg);
-  if (e?.code === '23505' || /duplicate key/i.test(msg)) return new AppError(/code/.test(msg) ? 'code_taken' : /sites_name/.test(msg) ? 'site_taken' : 'duplicate', msg);
+  if (e?.code === '23505' || /duplicate key/i.test(msg)) return new AppError(/companies_code/.test(msg) ? 'company_taken' : /designations_name/.test(msg) ? 'designation_taken' : /code/.test(msg) ? 'code_taken' : /sites_name/.test(msg) ? 'site_taken' : 'duplicate', msg);
   if (/Failed to fetch|NetworkError|fetch failed|Load failed/i.test(msg)) return new AppError('offline', msg);
   return new AppError('unknown', msg);
 }
@@ -55,10 +55,29 @@ export const toProfile = (r: Row): Profile => ({
   scan: r.can_scan, view: r.can_view, edit: r.can_edit, workers: r.can_workers, export: r.can_export,
   lang: r.lang === 'ar' ? 'ar' : 'en', active: r.active, lastSeen: r.last_seen, createdAt: r.created_at,
 });
-const toSite = (r: Row): Site => ({ id: r.id, name: r.name, city: r.city, active: r.active, sort: r.sort });
+const toSite = (r: Row): Site => ({ id: r.id, name: r.name, city: r.city, active: r.active, sort: r.sort, type: (r.type ?? 'project') as SiteType, client: r.client ?? '' });
+const toCompany = (r: Row): Company => ({ id: r.id, code: r.code, name: r.name ?? '', sort: r.sort ?? 0, active: r.active !== false });
+const toDesignation = (r: Row): Designation => ({ id: r.id, name: r.name, nameAr: r.name_ar ?? '', sort: r.sort ?? 0, active: r.active !== false });
+const n0 = (v: unknown) => Number(v) || 0;
+const nN = (v: unknown) => (v == null ? null : Number(v));
+/** 'YYYY-MM' <-> the first day of that month, as the payroll tables store it. */
+const monthDay = (ym: string) => `${ym}-01`;
+const toPackage = (r: Row): Package => ({
+  id: Number(r.id), workerId: Number(r.worker_id), starts: String(r.starts).slice(0, 7),
+  basic: n0(r.basic), transport: n0(r.transport), housing: n0(r.housing), mess: n0(r.mess), otInBasic: r.ot_in_basic !== false,
+  contractSalary: n0(r.contract_salary), wps: n0(r.wps), note: r.note ?? null,
+});
+const toEntry = (r: Row): PayEntry => ({
+  w: Number(r.worker_id), training: n0(r.training), insurance: n0(r.insurance), advance: n0(r.advance), messDed: n0(r.mess_ded),
+  adjPlus: n0(r.adj_plus), adjMinus: n0(r.adj_minus), paid: n0(r.paid), wps: nN(r.wps), cash: nN(r.cash), difference: nN(r.difference), remark: r.remark ?? '',
+});
+const toOverride = (r: Row): LineOverride => ({
+  w: Number(r.worker_id), site: r.site_id, days: nN(r.days), messDays: nN(r.mess_days), extraOt: nN(r.extra_ot), holidayOt: nN(r.holiday_ot),
+});
 export const toWorker = (r: Row): Worker => ({
   id: Number(r.id), code: r.code, name: r.name, siteId: r.site_id, trade: r.trade ?? '', idNumber: r.id_number,
   kind: r.kind === 'employee' ? 'employee' : 'worker', phone: r.phone, photoPath: r.photo_path, status: r.status, joinedOn: r.joined_on, leftOn: r.left_on, note: r.note,
+  companyId: r.company_id ?? null, designationId: r.designation_id ?? null, paySection: r.pay_section === 'office' ? 'office' : 'site',
 });
 const toHoliday = (r: Row): Holiday => ({ id: r.id, name: r.name, from: r.date_from, to: r.date_to, yearly: r.yearly, sites: r.sites });
 export const toAtt = (r: Row): Att => ({
@@ -94,18 +113,22 @@ export async function syncClock() {
 
 export async function loadBase(me: Profile) {
   await syncClock().catch(() => undefined);
-  const [settings, sites, holidays, workers] = await Promise.all([
+  const [settings, sites, holidays, workers, companies, designations] = await Promise.all([
     sb().from('app_settings').select('*').eq('id', 1).maybeSingle().then(check<Row | null>),
     fetchAll('sites', (q) => q, ['sort', 'name']),
     fetchAll('holidays', (q) => q, ['date_from']),
     fetchAll('workers', (q) => q, ['id']),
+    fetchAll('companies', (q) => q, ['sort', 'code']),
+    fetchAll('designations', (q) => q, ['sort', 'name']),
   ]);
   if (settings) { db.settings = toSettings(settings); setTimezone(db.settings.timezone); }
   setSites(sites.map(toSite));
   db.holidays = holidays.map(toHoliday);
   setWorkers(workers.map(toWorker));
+  setCompanies(companies.map(toCompany));
+  setDesignations(designations.map(toDesignation));
   db.me = me;
-  if (isAdmin(me)) await Promise.all([loadPeople(), loadRates()]);
+  if (isAdmin(me)) await Promise.all([loadPeople(), loadPayData()]);
   db.loaded = true;
   db.offline = false;
   saveBoot({ at: Date.now(), profile: me, settings: db.settings, sites: db.sites, holidays: db.holidays });
@@ -196,11 +219,17 @@ export async function fetchScans(opts: { from: string; to: string; workerId?: nu
 }
 
 // ---------- workers ----------
-export interface WorkerInput { kind?: 'worker' | 'employee'; code: string; name: string; siteId: string; trade: string; idNumber: string; phone: string; joinedOn: string; note: string }
+export interface WorkerInput {
+  kind?: 'worker' | 'employee'; code: string; name: string; siteId: string; trade: string; idNumber: string; phone: string; joinedOn: string; note: string;
+  companyId?: string | null; designationId?: string | null; paySection?: 'office' | 'site';
+}
 const fromWorker = (x: WorkerInput) => ({
   code: x.code.trim() ? x.code.trim().toUpperCase() : null, name: x.name, site_id: x.siteId, trade: x.trade,
   id_number: x.idNumber || null, phone: x.phone || null, joined_on: x.joinedOn || null, note: x.note || null,
   ...(x.kind ? { kind: x.kind } : {}),
+  ...(x.companyId !== undefined ? { company_id: x.companyId || null } : {}),
+  ...(x.designationId !== undefined ? { designation_id: x.designationId || null } : {}),
+  ...(x.paySection ? { pay_section: x.paySection } : {}),
 });
 
 export async function createWorker(x: WorkerInput): Promise<Worker> {
@@ -222,6 +251,9 @@ export async function updateWorker(id: number, x: Partial<WorkerInput> & { statu
   if (x.note !== undefined) patch.note = x.note || null;
   if (x.status !== undefined) patch.status = x.status;
   if (x.photoPath !== undefined) patch.photo_path = x.photoPath;
+  if (x.companyId !== undefined) patch.company_id = x.companyId || null;
+  if (x.designationId !== undefined) patch.designation_id = x.designationId || null;
+  if (x.paySection !== undefined) patch.pay_section = x.paySection;
   const r = check<Row>(await sb().from('workers').update(patch).eq('id', id).select('*').single());
   const w = toWorker(r);
   upsertWorker(w);
@@ -270,7 +302,7 @@ export async function saveSettings(s: Settings) {
   bump();
 }
 export async function saveSite(s: Omit<Site, 'id'> & { id?: string }) {
-  const body = { name: s.name.trim(), city: s.city.trim(), active: s.active, sort: s.sort };
+  const body = { name: s.name.trim(), city: s.city.trim(), active: s.active, sort: s.sort, type: s.type, client: s.client.trim() };
   const r = s.id
     ? check<Row>(await sb().from('sites').update(body).eq('id', s.id).select('*').single())
     : check<Row>(await sb().from('sites').insert(body).select('*').single());
@@ -356,22 +388,105 @@ export async function removePerson(userId: string) {
   bump();
 }
 
-// ---------- pay ----------
-export async function loadRates() {
+// ---------- companies and designations ----------
+export async function saveCompany(c: Omit<Company, 'id'> & { id?: string }) {
+  const body = { code: c.code.trim().toUpperCase(), name: c.name.trim(), sort: c.sort, active: c.active };
+  const r = c.id
+    ? check<Row>(await sb().from('companies').update(body).eq('id', c.id).select('*').single())
+    : check<Row>(await sb().from('companies').insert(body).select('*').single());
+  const x = toCompany(r);
+  setCompanies([...db.companies.filter((y) => y.id !== x.id), x]);
+  bump();
+  return x;
+}
+export async function saveDesignation(d: Omit<Designation, 'id'> & { id?: string }) {
+  const body = { name: d.name.trim().replace(/\s+/g, ' '), name_ar: d.nameAr.trim(), sort: d.sort, active: d.active };
+  const r = d.id
+    ? check<Row>(await sb().from('designations').update(body).eq('id', d.id).select('*').single())
+    : check<Row>(await sb().from('designations').insert(body).select('*').single());
+  const x = toDesignation(r);
+  setDesignations([...db.designations.filter((y) => y.id !== x.id), x]);
+  if (d.id) await reloadWorkers(); // a renamed designation renames the job title of its people
+  bump();
+  return x;
+}
+
+// ---------- salary packages and payroll (Owner and admins) ----------
+export async function loadPayData() {
   const [rows, pins] = await Promise.all([
-    fetchAll('pay_rates', (q) => q, ['worker_id']),
+    fetchAll('salary_packages', (q) => q, ['worker_id', 'starts']),
     sb().rpc('employees_with_pin').then((r) => check<unknown[]>(r)),
   ]);
-  db.rates = Object.fromEntries(rows.map((r) => [Number(r.worker_id), { hourly: Number(r.hourly) || 0, ot: Number(r.ot_hourly) || 0 }]));
+  const by: Record<number, Package[]> = {};
+  for (const r of rows) { const p = toPackage(r); (by[p.workerId] ??= []).push(p); }
+  db.packages = by;
   db.pins = new Set(pins.map((p) => Number(typeof p === 'object' && p ? Object.values(p)[0] : p)));
   bump();
 }
-export async function saveRate(workerId: number, r: Rate) {
-  const row = check<Row>(await sb().from('pay_rates')
-    .upsert({ worker_id: workerId, hourly: r.hourly, ot_hourly: r.ot, updated_at: new Date().toISOString() }, { onConflict: 'worker_id' })
-    .select('*').single());
-  db.rates = { ...db.rates, [workerId]: { hourly: Number(row.hourly) || 0, ot: Number(row.ot_hourly) || 0 } };
+
+export type PackageInput = Omit<Package, 'id' | 'workerId'>;
+/** Save the package that starts in a month (replacing one that already starts then). */
+export async function savePackage(workerId: number, p: PackageInput) {
+  const row = check<Row>(await sb().from('salary_packages').upsert({
+    worker_id: workerId, starts: monthDay(p.starts), basic: p.basic, transport: p.transport, housing: p.housing, mess: p.mess,
+    ot_in_basic: p.otInBasic, contract_salary: p.contractSalary, wps: p.wps, note: p.note?.trim() || null,
+  }, { onConflict: 'worker_id,starts' }).select('*').single());
+  const pkg = toPackage(row);
+  const list = (db.packages[workerId] ?? []).filter((x) => x.starts !== pkg.starts);
+  db.packages = { ...db.packages, [workerId]: [...list, pkg].sort((a, b) => a.starts.localeCompare(b.starts)) };
   bump();
+}
+export async function deletePackage(p: Package) {
+  check(await sb().from('salary_packages').delete().eq('id', p.id));
+  db.packages = { ...db.packages, [p.workerId]: (db.packages[p.workerId] ?? []).filter((x) => x.id !== p.id) };
+  bump();
+}
+
+/** A month's payroll status, typed entries and overrides. */
+export async function loadPayMonth(ym: string): Promise<PayMonth> {
+  const d = monthDay(ym);
+  const [m, entries, overrides] = await Promise.all([
+    sb().from('payroll_months').select('*').eq('month', d).maybeSingle().then(check<Row | null>),
+    fetchAll('payroll_entries', (q) => q.eq('month', d), ['worker_id']),
+    fetchAll('payroll_line_overrides', (q) => q.eq('month', d), ['worker_id', 'site_id']),
+  ]);
+  const pm: PayMonth = {
+    status: m?.status === 'final' ? 'final' : 'draft', snapshot: m?.snapshot ?? null, finalAt: m?.final_at ?? null,
+    finalByName: m?.final_by_name ?? null, note: m?.note ?? '',
+    entries: Object.fromEntries(entries.map((r) => { const e = toEntry(r); return [e.w, e]; })),
+    overrides: overrides.map(toOverride),
+  };
+  db.payMonths.set(ym, pm);
+  bump();
+  return pm;
+}
+async function ensureMonth(ym: string) {
+  check(await sb().from('payroll_months').upsert({ month: monthDay(ym) }, { onConflict: 'month', ignoreDuplicates: true }));
+}
+
+/** Save what was typed for one person in a month: their entry and the per-site overrides. */
+export async function savePayInput(ym: string, e: PayEntry, overrides: LineOverride[]) {
+  await ensureMonth(ym);
+  const d = monthDay(ym);
+  check(await sb().from('payroll_entries').upsert({
+    month: d, worker_id: e.w, training: e.training, insurance: e.insurance, advance: e.advance, mess_ded: e.messDed,
+    adj_plus: e.adjPlus, adj_minus: e.adjMinus, paid: e.paid, wps: e.wps, cash: e.cash, difference: e.difference, remark: e.remark.trim() || null,
+  }, { onConflict: 'month,worker_id' }));
+  const keep = overrides.filter((o) => o.days != null || o.messDays != null || o.extraOt != null || o.holidayOt != null);
+  check(await sb().from('payroll_line_overrides').delete().eq('month', d).eq('worker_id', e.w));
+  if (keep.length) {
+    check(await sb().from('payroll_line_overrides').insert(keep.map((o) => ({
+      month: d, worker_id: o.w, site_id: o.site, days: o.days, mess_days: o.messDays, extra_ot: o.extraOt, holiday_ot: o.holidayOt,
+    }))));
+  }
+  await loadPayMonth(ym);
+}
+
+/** Freeze the month as it stands now (rows = the sheet), or reopen it. */
+export async function setPayMonthFinal(ym: string, rows: unknown[] | null) {
+  await ensureMonth(ym);
+  check(await sb().from('payroll_months').update(rows ? { status: 'final', snapshot: rows } : { status: 'draft' }).eq('month', monthDay(ym)));
+  await loadPayMonth(ym);
 }
 
 // ---------- employees at reception ----------

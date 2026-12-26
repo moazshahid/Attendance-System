@@ -1,12 +1,12 @@
-// Add or edit a worker or office employee (with photo). New people can get pay rates and,
-// for employees, a reception PIN straight away.
+// Add or edit a worker or office employee (with photo): site, designation, company and the
+// block of the salary sheet they are in. New employees can get a reception PIN straight away.
+// The salary package is set on the person's page.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useAuth } from '../auth/AuthProvider';
-import { createWorker, saveRate, setEmployeePin, setWorkerPhoto, updateWorker, type WorkerInput } from '../data/api';
+import { createWorker, setEmployeePin, setWorkerPhoto, updateWorker, type WorkerInput } from '../data/api';
 import { db } from '../data/store';
 import { t } from '../i18n';
 import { isAdmin, sitesListFor } from '../lib/access';
-import { suggestOt } from '../lib/pay';
 import { PIN_RE, randomPin } from './PinDialog';
 import { today } from '../lib/clock';
 import { toSquareJpeg } from '../lib/photos';
@@ -25,13 +25,12 @@ export function WorkerForm({ w, kind: kindIn, onDone }: { w?: Worker; kind?: 'wo
   const emp = kind === 'employee';
   const sites = sitesListFor(me, 'workers').filter((s) => s.active || s.id === w?.siteId);
   const headOffice = sites.find((s) => /office/i.test(s.name));
-  const [hourly, setHourly] = useState('');
-  const [ot, setOt] = useState('');
   const [pin, setPin] = useState(() => (emp && !w ? randomPin() : ''));
-  const payable = !w && isAdmin(me);
+  const admin = isAdmin(me);
   const [f, setF] = useState<WorkerInput>({
     code: w?.code ?? '', name: w?.name ?? '', siteId: w?.siteId ?? (emp ? headOffice?.id : undefined) ?? sites[0]?.id ?? '', trade: w?.trade ?? '',
     idNumber: w?.idNumber ?? '', phone: w?.phone ?? '', joinedOn: w?.joinedOn ?? (w ? '' : today()), note: w?.note ?? '',
+    companyId: w?.companyId ?? '', designationId: w?.designationId ?? '', paySection: w?.paySection ?? (emp ? 'office' : 'site'),
   });
   const [photo, setPhoto] = useState<Blob | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -59,17 +58,15 @@ export function WorkerForm({ w, kind: kindIn, onDone }: { w?: Worker; kind?: 'wo
     if (!f.name.trim()) return setErr(t('name_required'));
     if (!f.siteId) return setErr(t('site_required'));
     if (code && !CODE_RE.test(code)) return setErr(t('code_bad'));
-    const h = hourly.trim() ? Number(hourly) : 0, o = ot.trim() ? Number(ot) : h ? suggestOt(h) : 0;
-    if (payable && (!isFinite(h) || h < 0 || !isFinite(o) || o < 0)) return setErr(t('rate_bad'));
     if (!w && emp && pin && !PIN_RE.test(pin)) return setErr(t('err_pin_bad'));
     setErr(''); setBusy(true);
     try {
-      const input = { ...f, kind, code, name: f.name.trim().replace(/\s+/g, ' '), trade: f.trade.trim(), idNumber: f.idNumber.trim(), phone: f.phone.trim() };
+      const input: WorkerInput = { ...f, kind, code, name: f.name.trim().replace(/\s+/g, ' '), trade: f.trade.trim(), idNumber: f.idNumber.trim(), phone: f.phone.trim() };
+      if (!admin) { delete input.companyId; delete input.paySection; }
       let saved = w ? await updateWorker(w.id, input) : await createWorker(input);
       if (!w) {
-        // The person is saved; a problem with the rate or PIN is shown but does not undo that.
+        // The person is saved; a problem with the PIN is shown but does not undo that.
         try {
-          if (payable && (h || o)) await saveRate(saved.id, { hourly: Math.round(h * 100) / 100, ot: Math.round(o * 100) / 100 });
           if (emp && pin) await setEmployeePin(saved.id, pin);
         } catch (e) { toast(errText(e), { bad: true }); }
       }
@@ -105,11 +102,37 @@ export function WorkerForm({ w, kind: kindIn, onDone }: { w?: Worker; kind?: 'wo
             {sites.map((s) => <option key={s.id} value={s.id}>{s.name}{s.active ? '' : ` (${t('closed')})`}</option>)}
           </select>
         </Field>
-        <Field label={emp ? t('job_title') : t('trade')}>
-          <input type="text" list="trade-list" value={f.trade} onChange={(e) => set('trade', e.target.value)} maxLength={60} placeholder={emp ? t('job_title_ph') : t('trade_ph')} />
-          <datalist id="trade-list">{trades.map((x) => <option key={x} value={x} />)}</datalist>
-        </Field>
+        {db.designations.length > 0 ? (
+          <Field label={t('designation')}>
+            <select value={f.designationId ?? ''} onChange={(e) => set('designationId', e.target.value)}>
+              <option value="">{t('designation_other')}</option>
+              {db.designations.filter((d) => d.active || d.id === w?.designationId).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          </Field>
+        ) : null}
+        {!f.designationId && (
+          <Field label={emp ? t('job_title') : t('trade')}>
+            <input type="text" list="trade-list" value={f.trade} onChange={(e) => set('trade', e.target.value)} maxLength={60} placeholder={emp ? t('job_title_ph') : t('trade_ph')} />
+            <datalist id="trade-list">{trades.map((x) => <option key={x} value={x} />)}</datalist>
+          </Field>
+        )}
       </div>
+      {admin && (
+        <div className="fl">
+          <Field label={t('company_visa')}>
+            <select value={f.companyId ?? ''} onChange={(e) => set('companyId', e.target.value)}>
+              <option value="">—</option>
+              {db.companies.filter((c) => c.active || c.id === w?.companyId).map((c) => <option key={c.id} value={c.id}>{c.code}{c.name ? ` · ${c.name}` : ''}</option>)}
+            </select>
+          </Field>
+          <Field label={t('pay_section')} hint={t('pay_section_hint')}>
+            <select value={f.paySection} onChange={(e) => set('paySection', e.target.value as 'office' | 'site')}>
+              <option value="site">{t('pay_section_site')}</option>
+              <option value="office">{t('pay_section_office')}</option>
+            </select>
+          </Field>
+        </div>
+      )}
       <div className="fl">
         <Field label={t('employee_no')} hint={w ? t('code_change_hint') : t('code_auto_hint', { example: `${prefix}-0001` })}>
           <input type="text" dir="ltr" value={f.code} onChange={(e) => set('code', e.target.value.toUpperCase())} maxLength={24} autoCapitalize="characters" placeholder={w ? '' : t('automatic')} />
@@ -121,12 +144,6 @@ export function WorkerForm({ w, kind: kindIn, onDone }: { w?: Worker; kind?: 'wo
         <Field label={t('phone')}><input type="text" inputMode="tel" dir="ltr" value={f.phone} onChange={(e) => set('phone', e.target.value)} maxLength={30} placeholder="+971 5x xxx xxxx" /></Field>
       </div>
       <Field label={t('note')}><textarea value={f.note} onChange={(e) => set('note', e.target.value)} maxLength={500} rows={2} style={{ minHeight: 60 }} /></Field>
-      {payable && (
-        <div className="fl">
-          <Field label={t('rate_hourly')} hint={t('currency_per_hour')}><input type="text" inputMode="decimal" dir="ltr" value={hourly} onChange={(e) => setHourly(e.target.value.replace(/[^\d.]/g, ''))} placeholder="0.00" /></Field>
-          <Field label={t('rate_ot')} hint={hourly && !ot ? t('ot_auto', { n: suggestOt(Number(hourly) || 0) }) : t('currency_per_hour')}><input type="text" inputMode="decimal" dir="ltr" value={ot} onChange={(e) => setOt(e.target.value.replace(/[^\d.]/g, ''))} placeholder={hourly ? String(suggestOt(Number(hourly) || 0)) : '0.00'} /></Field>
-        </div>
-      )}
       {!w && emp && (
         <Field label={t('pin')} hint={t('pin_hint')}>
           <div className="row" style={{ flexWrap: 'nowrap' }}>

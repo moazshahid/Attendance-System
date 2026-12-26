@@ -120,7 +120,5 @@ export function sheet(w: Worker, ym: string): Sheet {
   return { days, t: finish(t) };
 }
 
-/** Overtime value in "normal hours", using the pay rates in Settings. */
-export const otValue = (t: MonthTotals) => t.otWork * db.settings.rules.rateWork + t.otOff * db.settings.rules.rateOff;
 
 export const LEAVE_TYPES = ['sick', 'annual', 'unpaid', 'other'] as const;

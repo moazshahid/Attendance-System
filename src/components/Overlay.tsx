@@ -5,7 +5,8 @@ import { t } from '../i18n';
 interface ToastOpts { bad?: boolean; action?: { label: string; fn: () => void } }
 interface UI {
   toast: (msg: string, o?: ToastOpts) => void;
-  openModal: (node: ReactNode) => void;
+  /** wide: a larger dialog, for forms with a table in them. */
+  openModal: (node: ReactNode, o?: { wide?: boolean }) => void;
   closeModal: () => void;
 }
 const Ctx = createContext<UI | null>(null);
@@ -14,6 +15,7 @@ export const useUI = () => { const c = useContext(Ctx); if (!c) throw new Error(
 export function UIProvider({ children }: { children: ReactNode }) {
   const [t, setT] = useState<{ msg: string; o: ToastOpts; key: number } | null>(null);
   const [m, setM] = useState<ReactNode>(null);
+  const [wide, setWide] = useState(false);
   const timer = useRef<number | undefined>(undefined);
 
   const toast = useCallback((msg: string, o: ToastOpts = {}) => {
@@ -21,7 +23,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => setT(null), o.action ? 9000 : 4500);
   }, []);
-  const openModal = useCallback((node: ReactNode) => { setT(null); setM(node); }, []);
+  const openModal = useCallback((node: ReactNode, o?: { wide?: boolean }) => { setT(null); setWide(!!o?.wide); setM(node); }, []);
   const closeModal = useCallback(() => setM(null), []);
   const ui = useMemo(() => ({ toast, openModal, closeModal }), [toast, openModal, closeModal]);
 
@@ -34,7 +36,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider value={ui}>
       {children}
-      {m && <ModalFrame onClose={closeModal}>{m}</ModalFrame>}
+      {m && <ModalFrame onClose={closeModal} wide={wide}>{m}</ModalFrame>}
       <div aria-live="polite" role="status">
         {t && (
           <div key={t.key} className={`toast ${t.o.bad ? 'bad' : ''}`}>
@@ -47,7 +49,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ModalFrame({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+function ModalFrame({ children, onClose, wide }: { children: ReactNode; onClose: () => void; wide?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const f = ref.current?.querySelector<HTMLElement>('input:not([disabled]),textarea,select,.btn');
@@ -56,7 +58,7 @@ function ModalFrame({ children, onClose }: { children: ReactNode; onClose: () =>
   }, []);
   return (
     <div className="ov" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="modal" role="dialog" aria-modal="true" ref={ref}>{children}</div>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" ref={ref}>{children}</div>
     </div>
   );
 }
