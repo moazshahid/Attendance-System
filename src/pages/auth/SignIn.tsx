@@ -4,7 +4,6 @@ import { Icon } from '../../components/Icon';
 import { t, type TKey } from '../../i18n';
 import { supabase } from '../../lib/supabase';
 import { AuthLayout, EMAIL_RE, PasswordInput } from './AuthLayout';
-import { TestAccounts } from './TestAccounts';
 
 export default function SignIn() {
   const { signIn } = useAuth();
@@ -16,12 +15,11 @@ export default function SignIn() {
   const [forgot, setForgot] = useState(false);
   const [sent, setSent] = useState('');
 
-  async function submit(ev: FormEvent | null, quick?: { email: string; pw: string }) {
-    ev?.preventDefault();
+  async function submit(ev: FormEvent) {
+    ev.preventDefault();
     if (busy) return;
-    const em = (quick?.email ?? email).trim().toLowerCase();
-    const p = quick?.pw ?? pw;
-    if (quick) { setEmail(em); setPw(p); }
+    const em = email.trim().toLowerCase();
+    const p = pw;
     if (!EMAIL_RE.test(em)) return setErr(t('enter_valid_email'));
     if (!p) return setErr(t('enter_password'));
     setErr(''); setBusy(true);
@@ -74,7 +72,6 @@ export default function SignIn() {
         <label className="chk"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {t('keep_signed_in')}</label>
         {err && <div className="auth-err" role="alert">{err}</div>}
         <button className="btn auth-submit" type="submit" disabled={busy}>{busy ? t('signing_in') : t('signin_btn')}</button>
-        <TestAccounts busy={busy} onPick={(e, p) => void submit(null, { email: e, pw: p })} />
       </form>
     </AuthLayout>
   );

@@ -41,7 +41,7 @@ supabase/
   migrations/             tables, access rules, scan and edit functions, photo storage, the 5 starting sites
   functions/admin-users/  invites, resend, set password, switch access off, remove (needs the service key)
   templates/              invite and password emails in English and Arabic
-  seed.sql                LOCAL TEST DATA ONLY (test logins, 40 workers, sample attendance)
+  seed.sql                LOCAL ONLY: one owner sign-in for the local stack, no people or attendance
   setup.sql               all migrations in one file for a new project (no sample data)
 scripts/build-setup-sql.mjs   rebuilds setup.sql after a migration changes (npm run db:setup-sql)
 ```
@@ -65,9 +65,9 @@ VITE_SUPABASE_ANON_KEY=<ANON_KEY from the status output>
 
 Then `npm run dev` and open http://localhost:5180.
 
-- Test sign-ins (password `LocalTest123`): `owner@local.test`, `hr@local.test`, `manager@local.test` (North Site + Warehouse), `guard@local.test` (North Site, scan only), `viewer@local.test` (South Site, view only).
+- Local sign-in: `owner@local.test`, password `LocalOwner-2026` (made by `supabase/seed.sql`, local stack only). There are no sample people: load NEC's employees with the import below, or add people in the app.
 - Invite and password emails are caught locally at http://localhost:55324 (Mailpit).
-- To reset the local database to the test data: `npx supabase db reset`.
+- To reset the local database: `npx supabase db reset` (it is left with only the local owner sign-in).
 - Phones only allow the camera on `https` pages. To scan with a real phone, use the deployed site (or a tunnel); on the computer, `localhost` is allowed.
 - The local ports are 55320–55329 (not Supabase's usual 54320–54329), so this project never clashes with another local Supabase, and because Windows often reserves 54xxx ports after WSL restarts. If `supabase start` says "Ports are not available", run `netsh interface ipv4 show excludedportrange protocol=tcp` to see the reserved ranges.
 - Invites need the `admin-users` function running locally: `npx supabase functions serve admin-users` in a second terminal.

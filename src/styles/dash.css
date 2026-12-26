@@ -88,20 +88,9 @@ input.rate.big{width:100%;min-height:42px;font-size:1rem;border:1px solid var(--
 .ksign-card.neu .punch{color:var(--neu)}
 .big-time{font-size:2.6rem;font-weight:800;letter-spacing:-.03em;margin:0}
 
-/* ---------- test sign-ins (temporary) ---------- */
-.testacc{margin-top:6px;border:1.5px dashed var(--line2);border-radius:var(--r-sm);padding:12px;display:flex;flex-direction:column;gap:8px}
-.testacc-h{display:flex;flex-direction:column;gap:2px}
-.testacc-h small,.testacc-pins{color:var(--muted);font-size:.75rem}
-.testacc-list{display:grid;grid-template-columns:1fr 1fr;gap:6px}
-.testacc-b{display:flex;flex-direction:column;align-items:flex-start;gap:1px;text-align:start;padding:8px 10px;border-radius:6px;border:1px solid var(--line2);background:var(--card2);color:var(--text);cursor:pointer;font:inherit;transition:border-color var(--duration-quick),background var(--duration-quick)}
-.testacc-b:hover{border-color:var(--primary);background:var(--primary-soft)}
-.testacc-b b{font-size:.83rem}
-.testacc-b small{font-size:.71rem;color:var(--muted)}
-
 @media (max-width:720px){
   .kiosk-head{flex-direction:column;align-items:flex-start}
   .kiosk-clock{font-size:2.6rem}
   .kiosk-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
-  .testacc-list{grid-template-columns:1fr}
 }
 .paytable td small.bad-t{white-space:nowrap}

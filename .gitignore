@@ -9,3 +9,8 @@ supabase/.temp/
 supabase/.branches/
 supabase/functions/.env
 .DS_Store
+
+# NEC's own files hold salaries and personal details: never commit them.
+*.xlsx
+*.xls
+supabase/nec-import.sql

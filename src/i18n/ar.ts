@@ -692,9 +692,6 @@ export const ar: Record<keyof typeof en, string> = {
   no_sites_title: 'لا توجد مواقع',
   no_sites_admin: 'أضف أول موقع للبدء.',
   no_sites_supervisor: 'لم يُخصَّص لك موقع بعد. راجع المالك.',
-  test_accounts: 'حسابات تجريبية',
-  test_accounts_hint: 'للتجربة فقط. نقرة واحدة لتسجيل الدخول (كلمة المرور {pw}).',
-  test_pins_hint: 'أرقام الموظفين التجريبية: سارة خالد 1001، عمر حداد 1002، وهكذا بالترتيب حتى كريم منصور 1008.',
   // dashboard chart and punch log
   by_day_title: 'الحضور حسب اليوم',
   by_day_sub: 'من حضر في كل يوم من {month}. الغياب يظهر تحت الخط.',

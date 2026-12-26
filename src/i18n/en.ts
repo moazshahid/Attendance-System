@@ -691,9 +691,6 @@ export const en = {
   no_sites_title: 'No sites',
   no_sites_admin: 'Add your first site to start.',
   no_sites_supervisor: 'You have not been given a site yet. Ask the Owner.',
-  test_accounts: 'Test accounts',
-  test_accounts_hint: 'For testing only. One click signs in (password {pw}).',
-  test_pins_hint: 'Sample employee PINs: Sara Khalid 1001, Omar Haddad 1002, and so on in list order up to Karim Mansour 1008.',
   // dashboard chart and punch log
   by_day_title: 'Attendance by day',
   by_day_sub: 'Who was in each day of {month}. Absences are shown below the line.',
