@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -b",
     "db:setup-sql": "node scripts/build-setup-sql.mjs",
-    "supabase": "supabase"
+    "supabase": "supabase",
+    "nec:import": "node scripts/nec-import.mjs"
   },
   "dependencies": {
     "@gsap/react": "^2.1.2",
