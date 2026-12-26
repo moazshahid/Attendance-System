@@ -142,3 +142,19 @@ Order:
 5. Test the preview link on a phone.
 6. Moaz reviews.
 7. Set the Production settings and merge.
+
+## Update, 26 December 2026: payroll (branch `feature/nec-payroll`, not merged)
+
+The client sent their employee list and a month's salary sheet. This branch:
+
+- Removes the test accounts and sample data.
+- Adds visa companies, designations, site types (office, camp, yard, workshop, project, manpower rental), salary packages, payroll months, typed amounts and per-project line overrides to the database.
+- Adds the **Payroll** page, which works out the month from attendance and packages with the client's formula and exports it in their layout. A month can be made final (locked) and reopened.
+- Adds `npm run nec:import`, which loads the client's people and rebuilds that month from their sheet (the spreadsheets and the SQL it writes are never committed).
+
+Checked against the client's sheet: nearly everyone matches to the fils; the few differences are errors in the sheet itself (overtime at the wrong rate, hand rounding). These and the assumptions made where the sheet was unclear are written up for the client in a separate document. Anything they answer differently can be changed in Settings → Working rules → Payroll, or in `src/lib/payroll.ts`.
+
+Still to do for payroll:
+- Run the new migration (or `setup.sql` on a new project) and the import on the real Supabase project.
+- The client to confirm the assumptions (paid public holidays, extra overtime after 10 h, mess days, leave pay as an adjustment).
+- Fix by hand what the import reports as notes: a few people whose visa company in the list is a site name, and one WPS amount the sheet works out with a formula.

@@ -19,6 +19,13 @@ The database enforces these limits (Row Level Security). Hiding a page is only f
 - **No internet on site.** The scanner keeps a copy of the site's workers on the phone. Scans made offline are saved on the phone with the time they happened and are sent automatically, oldest first, when the phone is online again. Each scan has its own id, so the server never counts one twice. The app itself is cached on the phone after the first visit.
 - **Time.** "Today" is the company's day in the company time zone (Settings, default Asia/Dubai), not the phone's.
 - **Fixing a day.** HR, the Owner and people with **Fix days** can set check-in/out times, mark leave or absent, or clear a day. A reason is required, and every change is kept in the worker's change history.
+- **Payroll.** Each person has a monthly salary package (basic, transport, housing, mess, contract salary, WPS) that applies from the month it starts. The **Payroll** page (Owner and admins) works out the month the way NEC's salary sheet does:
+  - Basic covers `Paid days a month` (26) with `Overtime in basic` (2 h) a day. Normal-hours basic = basic × 208 / 273, unless the package says basic is for normal hours only.
+  - Per project the person worked at: earned basic = normal basic / 26 × days; OT pay = normal basic / 208 × (days × 2 × 1.25 + extra OT × 1.25) + (basic + transport + housing) / 260 × holiday hours; allowances = (transport + housing) / 26 × days + mess / days in month × mess days.
+  - Net = gross − training − insurance − advance − mess deduction ± adjustments; payable = net − already paid.
+  - Days, extra overtime (time past 10 h) and holiday hours come from attendance; mess days = days in the month − missed work days. Any of them can be overwritten per project line, and the accounts team types in deductions, adjustments, WPS, cash and remarks.
+  - **Make final** locks the month: attendance and amounts can no longer change, and the figures are saved as they were. **Reopen** unlocks it.
+  - **Export salary sheet** gives NEC's layout (office block, site block, totals) and a summary by visa company, site, site type and designation. The numbers in Settings → Working rules → Payroll can be changed.
 - **Exports.** One worker's month, or the whole company's month as an Excel workbook with three sheets: summary, month grid (one column per day with a legend) and daily details. CSV and print are also available.
 
 ## Folder map
@@ -33,9 +40,11 @@ src/
   i18n/                   en.ts and ar.ts (every text in both languages)
   lib/offline.ts          offline scan queue (IndexedDB) and auto-sync
   lib/rules.ts            hours, late, overtime and day status
+  lib/payroll.ts          the salary sheet formula (packages + attendance + typed amounts)
+  lib/payrollSheet.ts     the salary sheet export in NEC's layout
   lib/exports.ts, sheetRows.ts   Excel/CSV
   layout/AppShell.tsx     sidebar, top bar, phone bottom bar
-  pages/                  Today, Scan, Workers, WorkerPage, Cards, Reports, People, Settings
+  pages/                  Today, Scan, Workers, WorkerPage, Cards, Reports, Payroll, People, Settings
   pages/auth/             sign in, forgot password, welcome (set password from an invite)
 supabase/
   migrations/             tables, access rules, scan and edit functions, photo storage, the 5 starting sites
@@ -44,6 +53,7 @@ supabase/
   seed.sql                LOCAL ONLY: one owner sign-in for the local stack, no people or attendance
   setup.sql               all migrations in one file for a new project (no sample data)
 scripts/build-setup-sql.mjs   rebuilds setup.sql after a migration changes (npm run db:setup-sql)
+scripts/nec-import.mjs        turns NEC's spreadsheets into supabase/nec-import.sql (npm run nec:import)
 ```
 
 ## Run it on your computer
@@ -71,6 +81,17 @@ Then `npm run dev` and open http://localhost:5180.
 - Phones only allow the camera on `https` pages. To scan with a real phone, use the deployed site (or a tunnel); on the computer, `localhost` is allowed.
 - The local ports are 55320–55329 (not Supabase's usual 54320–54329), so this project never clashes with another local Supabase, and because Windows often reserves 54xxx ports after WSL restarts. If `supabase start` says "Ports are not available", run `netsh interface ipv4 show excludedportrange protocol=tcp` to see the reserved ranges.
 - Invites need the `admin-users` function running locally: `npx supabase functions serve admin-users` in a second terminal.
+
+## Load NEC's employees and November
+
+NEC's two spreadsheets hold salaries, so they are never committed (`*.xlsx` is gitignored).
+
+1. Put `NEC SALARY FOR  SOFTWARE WORKING 21-12-26.xlsx` (employee list) and `NEC SALARY FOR NOV- FINAL 01-12-26.xlsx` (November salary sheet) in the project folder.
+2. `npm run nec:import`. It writes `supabase/nec-import.sql` (gitignored) and lists anything it had to guess.
+3. Run that file once in the Supabase SQL Editor (or `psql -f` locally). It **removes all workers, attendance, sites and payroll data** and test sign-ins (`@local.test`, except a local owner), then adds the visa companies, designations, sites, 105 people with packages from November 2026, November attendance rebuilt from the salary sheet, and the typed amounts. November stays a draft.
+4. Open **Payroll → November 2026** and **Export salary sheet** to compare with NEC's file.
+
+Run it before real scanning starts: running it again later wipes real attendance.
 
 ## Put it live
 
